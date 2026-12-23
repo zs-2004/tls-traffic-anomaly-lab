@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local tooling
+.video_tools/
+.dsh-office-*/
+.DS_Store
+Thumbs.db
+
+# Generated media intermediates
+video_assets/tts/
+video_assets/previews/
+video_assets/audio.wav
+video_assets/check_*.png
+video_assets/rate_*.wav
+video_assets/remux.mp4
+
+# Report build intermediates
+report_assets/previews/

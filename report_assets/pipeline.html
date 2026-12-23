@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:#071018; }
+  body { width:1200px; height:780px; font-family:"Microsoft YaHei","Segoe UI",sans-serif; color:#e6edf7; }
+  .wrap { width:1200px; height:780px; padding:26px 34px 20px; background:
+      radial-gradient(circle at 12% 0%, rgba(94,234,212,.08), transparent 32%),
+      radial-gradient(circle at 88% 20%, rgba(167,139,250,.09), transparent 30%), #071018; }
+  header { display:flex; align-items:flex-end; gap:18px; margin-bottom:10px; }
+  h1 { margin:0; font-size:29px; letter-spacing:1px; color:#f4f8ff; }
+  .sub { color:#8ea9c7; font-size:14px; padding-bottom:3px; }
+  .step { display:flex; align-items:stretch; gap:14px; margin:12px 0; }
+  .num { width:112px; flex:0 0 112px; border-radius:8px; background:#0e2138; border:1px solid #1b4166; color:#9ed8f5; font-weight:700; font-size:15px; display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.5; }
+  .num small { display:block; color:#5f86aa; font-size:10px; letter-spacing:1px; font-weight:400; }
+  .box { flex:1; background:#0c1929; border:1px solid #1e3858; border-radius:8px; padding:10px 14px; }
+  .box b { color:#dbeeff; font-size:15px; }
+  .box span { color:#8da5bf; font-size:12px; line-height:1.5; display:block; margin-top:2px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .model { background:#0a1627; border:1px solid #22476b; border-radius:8px; padding:10px 12px; min-height:103px; }
+  .model b { font-size:14px; display:block; margin-bottom:5px; }
+  .model p { margin:0; color:#8ea8c3; font-size:11.5px; line-height:1.55; }
+  .if { border-left:3px solid #6ee7ff; }
+  .lof { border-left:3px solid #5eead4; }
+  .pca { border-left:3px solid #c4b5fd; }
+  .rules { border-left:3px solid #fbbf24; }
+  .formula { background:#081522; border:1px dashed #2c587c; border-radius:7px; padding:9px 12px; margin-top:9px; color:#b9d6ee; font-size:13px; font-family:"Consolas","Microsoft YaHei",monospace; }
+  .formula b { color:#6ee7ff; }
+  .arrow { margin-left:126px; height:15px; color:#4e7ba6; font-size:16px; display:flex; align-items:center; }
+  .output { display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:10px; }
+  .tag { display:inline-block; margin-top:7px; color:#fbbf24; font-size:11px; border:1px solid #5b471b; background:#1a1a10; border-radius:99px; padding:3px 9px; }
+  footer { margin-top:12px; display:flex; justify-content:space-between; color:#527492; font-size:11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>检测与评估流水线</h1>
+    <div class="sub">无监督排序与有标签评估严格隔离 · 得分为相对排名而非概率</div>
+  </header>
+
+  <div class="step">
+    <div class="num">01<small>INPUT</small></div>
+    <div class="box"><b>数据输入</b><span>CSV：12 个流量特征列，可选 flow_id / 时间戳 / 五元组 / SNI / JA3；PCAP：只解析 IPv4/TCP，按双向五元组聚流。</span></div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="step">
+    <div class="num">02<small>FEATURES</small></div>
+    <div class="box"><b>特征矩阵</b><span>12 维统计特征 → 中位数填充与无穷值处理 → StandardScaler 标准化。全程不读取 TLS payload 明文。</span></div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="step">
+    <div class="num">03<small>MODELS</small></div>
+    <div class="grid4">
+      <div class="model if"><b>Isolation Forest</b><p>200 棵树、random_state=42；对随机切分路径长度求异常分，偏向全局稀疏点。</p></div>
+      <div class="model lof"><b>Local Outlier Factor</b><p>邻域大小按样本量自适应，最多 50；比较局部可达密度，偏向局部离群点。</p></div>
+      <div class="model pca"><b>PCA 重构误差</b><p>保留 2 个主成分用于投影；用标准化空间的均方重构误差衡量信息损失。</p></div>
+      <div class="model rules"><b>透明规则</b><p>外传、周期心跳、握手探针、小包控制四类固定阈值规则，提供可解释旁路证据。</p></div>
+    </div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="step">
+    <div class="num">04<small>RANKING</small></div>
+    <div class="box">
+      <b>百分位归一化 → 加权集成 → Top-K → 风险分级</b>
+      <span>每一路原始分数先转为 0~1 百分位；集成分再做一次百分位归一化。阈值由污染率决定，而不是把相对排名说成概率。</span>
+      <div class="formula">ensemble = <b>0.35</b>·IF + <b>0.30</b>·LOF + <b>0.20</b>·PCA + <b>0.15</b>·Rules　　k = round(n × contamination)</div>
+    </div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="step">
+    <div class="num">05<small>OUTPUT</small></div>
+    <div class="output">
+      <div class="box"><b>可视化与流画像</b><span>风险分布、PCA 散点、时间趋势、分数直方图、规则命中、模型一致性；单流雷达图与 IAT 序列。</span></div>
+      <div class="box"><b>标签评估（可选）</b><span>Precision / Recall / F1 / AUC / 混淆矩阵；策略对比；子类型召回；污染率敏感性；Novelty AUC。</span><span class="tag">标签只用于事后评估</span></div>
+      <div class="box"><b>导出</b><span>UTF-8 BOM CSV（全部字段与归因）；独立 HTML 报告（含前 30 条高风险流）；CSV 公式注入转义。</span></div>
+    </div>
+  </div>
+  <footer><span>TLS Traffic Anomaly Lab</span><span>本地离线 · IF / LOF / PCA / Rules</span></footer>
+</div>
+</body>
+</html>

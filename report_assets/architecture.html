@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:#071018; }
+  body { width:1200px; height:760px; font-family:"Microsoft YaHei","Segoe UI",sans-serif; color:#e6edf7; }
+  .wrap { width:1200px; height:760px; padding:28px 34px 24px; background:
+      radial-gradient(circle at 18% 0%, rgba(56,189,248,.10), transparent 34%),
+      radial-gradient(circle at 88% 15%, rgba(167,139,250,.10), transparent 30%), #071018; }
+  header { display:flex; align-items:flex-end; gap:18px; margin-bottom:14px; }
+  h1 { margin:0; font-size:30px; letter-spacing:1px; color:#f4f8ff; }
+  .sub { color:#8ea9c7; font-size:14px; padding-bottom:4px; }
+  .layer { display:flex; align-items:stretch; gap:14px; margin:10px 0; }
+  .label { width:126px; flex:0 0 126px; border-radius:8px; background:#0e2138; border:1px solid #1b4166; display:flex; flex-direction:column; justify-content:center; align-items:center; color:#9ed8f5; font-size:16px; font-weight:600; line-height:1.5; }
+  .label small { font-size:11px; letter-spacing:1px; color:#5f86aa; font-weight:400; display:block; margin-top:2px; }
+  .content { flex:1; display:grid; gap:10px; }
+  .g5 { grid-template-columns:repeat(5,1fr); }
+  .g3 { grid-template-columns:repeat(3,1fr); }
+  .node { background:#0c1929; border:1px solid #1e3858; border-radius:8px; padding:11px 12px; min-height:67px; }
+  .node b { display:block; color:#dbeeff; font-size:15px; margin-bottom:4px; }
+  .node span { color:#8da5bf; font-size:12px; line-height:1.45; display:block; }
+  .arrow { margin-left:140px; height:18px; display:flex; align-items:center; gap:8px; color:#4e7ba6; font-size:18px; }
+  .arrow:after { content:""; height:1px; flex:1; background:linear-gradient(90deg,#1f4a72,transparent); }
+  .accent { color:#6ee7ff; }
+  .purple { color:#c4b5fd; }
+  .mint { color:#5eead4; }
+  .amber { color:#fbbf24; }
+  .bottom { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
+  .note { background:#0b1b2d; border:1px solid #1d3c5b; border-left:3px solid #38bdf8; border-radius:6px; padding:11px 14px; color:#9db4cd; font-size:12px; line-height:1.55; }
+  .note b { color:#d9ecff; }
+  footer { display:flex; justify-content:space-between; margin-top:12px; color:#527492; font-size:11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>系统总体架构</h1>
+    <div class="sub">全部计算在本地完成 · 不依赖外部 CDN · 浏览器端只传文件与接收 JSON</div>
+  </header>
+
+  <div class="layer">
+    <div class="label">浏览器层<small>INDEX.HTML</small></div>
+    <div class="content g5">
+      <div class="node"><b>文件输入</b><span>CSV / PCAP 拖拽上传<br>演示 CSV / 演示 PCAP</span></div>
+      <div class="node"><b>参数设置</b><span>检测策略、污染率<br>标签文件（可选）</span></div>
+      <div class="node"><b>结果总览</b><span>KPI、风险环图<br>PCA 散点</span></div>
+      <div class="node"><b>联动分析</b><span>图表联动、表格筛选<br>流画像与雷达图</span></div>
+      <div class="node"><b>导出</b><span>结果 CSV<br>独立 HTML 报告</span></div>
+    </div>
+  </div>
+
+  <div class="arrow">▼</div>
+
+  <div class="layer">
+    <div class="label">Flask API 层<small>APP.PY</small></div>
+    <div class="content g3">
+      <div class="node"><b>路由与校验</b><span>/api/analyze · /api/export/csv<br>/api/export/html · /api/sample/&lt;kind&gt; · /api/health</span></div>
+      <div class="node"><b>输入与资源保护</b><span>64 MB 上传上限；CSV 20,000 行；PCAP 300,000 包；统一错误码</span></div>
+      <div class="node"><b>安全响应</b><span>CSP、X-Content-Type-Options、X-Frame-Options、Referrer-Policy；文件只在内存中解析</span></div>
+    </div>
+  </div>
+
+  <div class="arrow">▼</div>
+
+  <div class="layer">
+    <div class="label">分析引擎<small>CORE MODULES</small></div>
+    <div class="content g3">
+      <div class="node"><b>pcap_io.py</b><span>经典 pcap · IPv4/TCP 双向流 · 轻量 TCP 重组 · TLS ClientHello / SNI / JA3</span></div>
+      <div class="node"><b>analyzer.py</b><span>12 维特征 · IF / LOF / PCA / 规则 · 百分位集成 · Top-K · 风险评估 · 标签评估</span></div>
+      <div class="node"><b>generate_demo_data.py</b><span>固定随机种子 2026 · 600 条流 · 15% 异常 · pcap / CSV / 标签同源</span></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="note"><b>数据与工件</b><br>test_data/mixed_demo.csv（无标签） · mixed_demo.pcap · mixed_demo_labels.csv（仅用于评估）；浏览器结果只在当前请求内存中处理。</div>
+    <div class="note"><b>验证与复现</b><br>unittest 19 项覆盖分析器与 API；Playwright 真实浏览器完成 CSV 演示、PCAP 演示、上传、评估、图表与下载的无头端到端验证。</div>
+  </div>
+  <footer><span>TLS Traffic Anomaly Lab</span><span>课程设计原型 · 本地离线分析</span></footer>
+</div>
+</body>
+</html>

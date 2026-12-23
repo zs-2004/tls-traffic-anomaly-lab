@@ -1,0 +1,2765 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>加密流量异常检测 · 离线分析平台</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-2: #0a1120;
+      --panel: rgba(13, 20, 34, 0.86);
+      --panel-2: rgba(17, 26, 44, 0.9);
+      --panel-3: rgba(21, 32, 54, 0.78);
+      --line: rgba(148, 163, 184, 0.14);
+      --line-strong: rgba(148, 163, 184, 0.24);
+      --text: #e6edf7;
+      --muted: #8b9bb3;
+      --muted-2: #65748a;
+      --cyan: #4dd0e1;
+      --cyan-2: #7dd3fc;
+      --violet: #9b8cff;
+      --red: #ff5d73;
+      --orange: #ffb86b;
+      --yellow: #f6e05e;
+      --green: #5eead4;
+      --blue: #6ea8fe;
+      --shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+      --radius: 20px;
+      --mono: "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --sans: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: var(--sans);
+      background:
+        radial-gradient(900px 500px at 8% -8%, rgba(77, 208, 225, 0.10), transparent 62%),
+        radial-gradient(760px 440px at 96% 4%, rgba(155, 140, 255, 0.12), transparent 62%),
+        radial-gradient(900px 700px at 50% 110%, rgba(94, 234, 212, 0.05), transparent 62%),
+        var(--bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 52px 52px;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,.8), rgba(0,0,0,.18) 60%, transparent);
+      z-index: 0;
+    }
+
+    a { color: var(--cyan-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: relative;
+      z-index: 2;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 22px 32px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 14px; }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(77, 208, 225, 0.22), rgba(155, 140, 255, 0.2));
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      box-shadow: inset 0 0 24px rgba(77, 208, 225, 0.14), 0 0 30px rgba(77, 208, 225, 0.10);
+    }
+
+    .brand-mark svg { width: 21px; height: 21px; }
+
+    .brand-text strong {
+      display: block;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+    }
+
+    .brand-text span {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--muted-2);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .top-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .top-pill {
+      padding: 7px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      background: rgba(8, 13, 24, 0.55);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .top-pill .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(94, 234, 212, 0.8);
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 32px 70px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(330px, 0.75fr);
+      gap: 44px;
+      align-items: center;
+      padding: 34px 0 44px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 26px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan));
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(38px, 5.4vw, 66px);
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      font-weight: 760;
+    }
+
+    h1 .grad {
+      background: linear-gradient(110deg, var(--cyan-2), var(--violet) 56%, #f0abfc);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-lead {
+      max-width: 690px;
+      margin: 22px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.85;
+    }
+
+    .hero-lead strong { color: #d6e1f0; font-weight: 600; }
+
+    .hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 26px;
+    }
+
+    .tag {
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: rgba(13, 20, 34, 0.66);
+      color: #b9c7db;
+      font-size: 12px;
+    }
+
+    .tag b { color: var(--cyan); font-weight: 600; }
+
+    .hero-card {
+      position: relative;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background:
+        linear-gradient(160deg, rgba(17, 27, 47, 0.93), rgba(9, 14, 26, 0.88));
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .hero-card::after {
+      content: "";
+      position: absolute;
+      width: 250px; height: 250px;
+      right: -90px; top: -130px;
+      background: radial-gradient(circle, rgba(77, 208, 225, 0.16), transparent 68%);
+      pointer-events: none;
+    }
+
+    .hero-card .card-kicker {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted-2);
+      margin-bottom: 18px;
+    }
+
+    .pipeline { display: grid; gap: 0; position: relative; z-index: 1; }
+
+    .pipe-step {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr);
+      gap: 13px;
+      padding: 12px 0;
+      position: relative;
+    }
+
+    .pipe-step:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 18px;
+      top: 45px;
+      bottom: -8px;
+      width: 1px;
+      background: linear-gradient(to bottom, rgba(77, 208, 225, 0.5), rgba(155, 140, 255, 0.12));
+    }
+
+    .pipe-num {
+      width: 37px; height: 37px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--cyan);
+      background: rgba(77, 208, 225, 0.08);
+      border: 1px solid rgba(77, 208, 225, 0.18);
+    }
+
+    .pipe-step:nth-child(2) .pipe-num { color: var(--cyan-2); }
+    .pipe-step:nth-child(3) .pipe-num { color: var(--violet); background: rgba(155,140,255,.08); border-color: rgba(155,140,255,.2); }
+    .pipe-step:nth-child(4) .pipe-num { color: var(--orange); background: rgba(255,184,107,.08); border-color: rgba(255,184,107,.2); }
+    .pipe-step:nth-child(5) .pipe-num { color: var(--green); background: rgba(94,234,212,.08); border-color: rgba(94,234,212,.2); }
+
+    .pipe-step strong { display: block; font-size: 13px; font-weight: 650; }
+    .pipe-step span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 44px rgba(0, 0, 0, 0.16);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(310px, 0.7fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .control-card { padding: 25px; }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .section-kicker {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .card-head h2, .card-head h3 {
+      margin: 0;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+    }
+
+    .card-head p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      padding: 4px;
+      gap: 3px;
+      background: rgba(5, 9, 17, 0.65);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+
+    .mode-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-family: var(--sans);
+      font-size: 12px;
+      cursor: pointer;
+      transition: 160ms ease;
+      white-space: nowrap;
+    }
+
+    .mode-btn:hover { color: var(--text); }
+    .mode-btn.active {
+      color: #07121b;
+      background: linear-gradient(135deg, var(--cyan), #7dd3fc);
+      font-weight: 700;
+      box-shadow: 0 5px 18px rgba(77, 208, 225, 0.18);
+    }
+
+    .dropzone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 162px;
+      padding: 26px 18px;
+      border: 1px dashed rgba(125, 211, 252, 0.28);
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(77, 208, 225, 0.035), transparent),
+        rgba(6, 11, 21, 0.55);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+      outline: none;
+    }
+
+    .dropzone:hover, .dropzone:focus-visible, .dropzone.dragover {
+      border-color: rgba(125, 211, 252, 0.72);
+      background: rgba(77, 208, 225, 0.065);
+    }
+
+    .dropzone.dragover { transform: translateY(-2px); }
+
+    .drop-icon {
+      width: 48px; height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 15px;
+      margin-bottom: 11px;
+      color: var(--cyan);
+      background: rgba(77, 208, 225, 0.08);
+      border: 1px solid rgba(77, 208, 225, 0.18);
+    }
+
+    .drop-icon svg { width: 23px; height: 23px; }
+
+    .dropzone strong { font-size: 13px; font-weight: 650; }
+    .dropzone small { margin-top: 7px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .dropzone .link-like { color: var(--cyan); text-decoration: underline; text-underline-offset: 3px; }
+
+    .file-info {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: rgba(8, 13, 24, 0.65);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .file-info[hidden] { display: none; }
+
+    .file-type {
+      flex-shrink: 0;
+      width: 34px; height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--cyan);
+      background: rgba(77, 208, 225, 0.08);
+      border: 1px solid rgba(77, 208, 225, 0.16);
+    }
+
+    .file-meta { min-width: 0; flex: 1; }
+    .file-meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+    .file-meta span { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+
+    .icon-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      width: 30px; height: 30px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 17px;
+      line-height: 1;
+      transition: 160ms ease;
+    }
+    .icon-btn:hover { color: var(--red); background: rgba(255, 93, 115, 0.08); }
+
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    .label-row .label-hint { color: var(--muted); font-size: 11px; line-height: 1.6; max-width: 420px; }
+    .label-row .label-hint b { color: #b8c8dd; font-weight: 600; }
+
+    .ghost-btn, .secondary-btn, .primary-btn, .tiny-btn {
+      appearance: none;
+      font-family: var(--sans);
+      cursor: pointer;
+      transition: 160ms ease;
+      white-space: nowrap;
+    }
+
+    .ghost-btn {
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: rgba(10, 16, 29, 0.55);
+      color: #c1d0e3;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+
+    .ghost-btn:hover { border-color: rgba(125, 211, 252, 0.4); color: #fff; background: rgba(77, 208, 225, 0.06); }
+
+    .params {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 15px;
+      margin-top: 20px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    select, input[type="number"], input[type="search"] {
+      width: 100%;
+      appearance: none;
+      color: var(--text);
+      background: rgba(6, 11, 21, 0.72);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 11px;
+      font-size: 12px;
+      font-family: var(--sans);
+      outline: none;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    select:focus, input[type="number"]:focus, input[type="search"]:focus {
+      border-color: rgba(125, 211, 252, 0.6);
+      box-shadow: 0 0 0 3px rgba(77, 208, 225, 0.07);
+    }
+
+    select option { background: #0b1322; color: var(--text); }
+
+    .contamination-wrap { display: flex; align-items: center; gap: 12px; }
+
+    input[type="range"] {
+      --fill: 20%;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan) var(--fill), rgba(148,163,184,.16) var(--fill));
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      width: 15px; height: 15px;
+      border-radius: 50%;
+      background: var(--text);
+      border: 3px solid var(--cyan);
+      box-shadow: 0 0 0 4px rgba(77,208,225,.10);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 11px; height: 11px;
+      border-radius: 50%;
+      background: var(--text);
+      border: 3px solid var(--cyan);
+    }
+
+    .number-wrap { width: 78px; flex-shrink: 0; }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .primary-btn {
+      border: 0;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), #7dd3fc 55%, #a5b4fc);
+      color: #06131d;
+      font-weight: 760;
+      padding: 11px 18px;
+      font-size: 12px;
+      box-shadow: 0 8px 28px rgba(77, 208, 225, 0.18);
+    }
+
+    .primary-btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
+    .primary-btn:disabled, .secondary-btn:disabled, .ghost-btn:disabled { opacity: .55; cursor: wait; transform: none; }
+
+    .secondary-btn {
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: rgba(13, 22, 39, 0.75);
+      color: #bfd0e3;
+      padding: 10px 13px;
+      font-size: 12px;
+    }
+
+    .secondary-btn:hover { border-color: rgba(125, 211, 252, 0.45); color: #fff; }
+
+    .action-spacer { flex: 1; }
+
+    .sample-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      margin-top: 16px;
+      font-size: 11px;
+      color: var(--muted-2);
+    }
+
+    .sample-links a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+    .sample-links a:hover { color: var(--cyan-2); }
+
+    .alert {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 93, 115, 0.28);
+      background: rgba(255, 93, 115, 0.06);
+      color: #ffc7d0;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .alert[hidden] { display: none; }
+    .alert.success { border-color: rgba(94, 234, 212, 0.22); background: rgba(94,234,212,.05); color: #b8f5eb; }
+    .alert.info { border-color: rgba(125, 211, 252, 0.22); background: rgba(77,208,225,.05); color: #c2e9f5; }
+
+    .guide-card { padding: 23px; }
+    .guide-card h3 { margin: 0; font-size: 18px; }
+    .guide-card p { margin: 9px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
+
+    .formula {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(155, 140, 255, 0.18);
+      background: rgba(155, 140, 255, 0.055);
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.85;
+      color: #c8c1ff;
+      overflow-wrap: anywhere;
+    }
+
+    .formula b { color: var(--cyan-2); font-weight: 600; }
+
+    .guide-list { display: grid; gap: 11px; margin-top: 19px; }
+
+    .guide-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    .guide-item .tick {
+      flex-shrink: 0;
+      width: 18px; height: 18px;
+      margin-top: 1px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      color: var(--green);
+      background: rgba(94,234,212,.08);
+      border: 1px solid rgba(94,234,212,.14);
+      font-size: 10px;
+    }
+
+    .guide-item b { color: #b8c8dd; font-weight: 600; }
+
+    .result-shell { margin-top: 24px; scroll-margin-top: 18px; }
+    .result-shell[hidden] { display: none; }
+
+    .result-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin: 34px 0 18px;
+    }
+
+    .result-head h2 { margin: 0; font-size: 25px; letter-spacing: -0.03em; }
+    .result-head p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .result-head .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(9, 15, 27, 0.6);
+      padding: 6px 9px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .meta-chip b { color: #c9d8eb; font-weight: 500; }
+
+    .head-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+    .head-actions .secondary-btn { padding: 9px 12px; font-size: 11px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi {
+      position: relative;
+      padding: 17px 18px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: linear-gradient(150deg, rgba(17, 27, 47, 0.9), rgba(10, 16, 29, 0.74));
+      overflow: hidden;
+    }
+
+    .kpi::after {
+      content: "";
+      position: absolute;
+      width: 80px; height: 80px;
+      right: -30px; top: -35px;
+      background: radial-gradient(circle, rgba(77,208,225,.12), transparent 70%);
+    }
+
+    .kpi .kpi-label { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+    .kpi .kpi-value { margin-top: 10px; font-size: 29px; font-weight: 760; letter-spacing: -0.04em; line-height: 1; }
+    .kpi .kpi-sub { margin-top: 9px; color: var(--muted-2); font-size: 11px; line-height: 1.5; }
+    .kpi[data-tone="red"] .kpi-value { color: #ff8a9a; }
+    .kpi[data-tone="orange"] .kpi-value { color: var(--orange); }
+    .kpi[data-tone="green"] .kpi-value { color: var(--green); }
+    .kpi[data-tone="cyan"] .kpi-value { color: var(--cyan-2); }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .span-4 { grid-column: span 4; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+
+    .chart-card { padding: 18px 18px 13px; min-width: 0; }
+
+    .chart-card .card-head { margin-bottom: 4px; align-items: baseline; }
+    .chart-card .card-head h3 { font-size: 14px; font-weight: 650; letter-spacing: 0; }
+    .chart-card .card-head p { margin-top: 5px; font-size: 11px; }
+    .chart { width: 100%; height: 286px; }
+    .chart.tall { height: 340px; }
+    .chart.mini { height: 205px; }
+
+    .chart-empty {
+      height: 205px;
+      display: grid;
+      place-items: center;
+      color: var(--muted-2);
+      font-size: 12px;
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      margin-top: 10px;
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 11px;
+      color: var(--muted);
+      font-size: 10px;
+      padding: 0 2px 5px;
+    }
+    .legend-row i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px; vertical-align: 1px; }
+
+    .explorer {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.82fr) minmax(0, 1.18fr);
+      gap: 16px;
+      margin-top: 16px;
+      align-items: start;
+    }
+
+    .side-card { padding: 18px; min-width: 0; }
+
+    .side-card .card-head { margin-bottom: 12px; }
+
+    .selected-summary {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(7, 12, 23, 0.58);
+      padding: 13px;
+      margin-bottom: 12px;
+    }
+
+    .selected-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .selected-id {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #d8e7f8;
+    }
+
+    .risk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+      border-radius: 999px;
+      padding: 4px 8px;
+      font-size: 10px;
+      border: 1px solid rgba(148,163,184,.16);
+      background: rgba(148,163,184,.06);
+      color: #c9d8eb;
+      white-space: nowrap;
+    }
+
+    .risk-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .risk-badge.risk-high { color: #ff9bac; border-color: rgba(255,93,115,.3); background: rgba(255,93,115,.08); }
+    .risk-badge.risk-medium { color: var(--orange); border-color: rgba(255,184,107,.28); background: rgba(255,184,107,.07); }
+    .risk-badge.risk-suspicious { color: var(--yellow); border-color: rgba(246,224,94,.24); background: rgba(246,224,94,.06); }
+    .risk-badge.risk-low { color: var(--cyan-2); border-color: rgba(125,211,252,.25); background: rgba(125,211,252,.06); }
+    .risk-badge.risk-normal { color: var(--green); border-color: rgba(94,234,212,.22); background: rgba(94,234,212,.05); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+    }
+
+    .meta-item { min-width: 0; }
+    .meta-item span { display: block; color: var(--muted-2); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+    .meta-item b { display: block; margin-top: 3px; color: #cedbee; font-size: 11px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .meta-item b.mono { font-family: var(--mono); font-size: 10px; }
+
+    .reason-list { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .reason-list li {
+      position: relative;
+      padding-left: 13px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .reason-list li::before { content: ""; position: absolute; left: 0; top: 7px; width: 4px; height: 4px; border-radius: 50%; background: var(--cyan); }
+
+    .hit-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 11px; }
+    .hit {
+      font-family: var(--mono);
+      font-size: 9px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      color: #ffd0d7;
+      border: 1px solid rgba(255,93,115,.2);
+      background: rgba(255,93,115,.06);
+    }
+    .hit.neutral { color: var(--muted); border-color: var(--line); background: rgba(148,163,184,.05); }
+
+    .side-chart-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin: 12px 2px 2px;
+      color: #b7c7db;
+      font-size: 11px;
+    }
+    .side-chart-title span { color: var(--muted-2); font-size: 9px; }
+
+    .table-card { padding: 18px; min-width: 0; }
+
+    .table-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+      margin: 4px 0 12px;
+    }
+
+    .table-toolbar .search-wrap { flex: 1; min-width: 170px; }
+    .table-toolbar input[type="search"] { padding: 9px 10px; font-size: 11px; }
+    .table-toolbar select { width: 118px; padding: 9px 10px; font-size: 11px; }
+
+    .table-status { color: var(--muted); font-size: 10px; margin: 0 0 9px; min-height: 15px; }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 600px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(6, 11, 21, 0.45);
+    }
+
+    table { width: 100%; border-collapse: collapse; min-width: 650px; }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      text-align: left;
+      padding: 10px 9px;
+      background: #0c1525;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 10px 9px;
+      border-bottom: 1px solid rgba(148,163,184,.07);
+      color: #c5d2e4;
+      font-size: 10px;
+      vertical-align: middle;
+    }
+
+    tbody tr { cursor: pointer; transition: background 120ms ease; }
+    tbody tr:hover { background: rgba(77, 208, 225, 0.035); }
+    tbody tr.active { background: rgba(77, 208, 225, 0.065); }
+    tbody tr.is-anomaly td:first-child { box-shadow: inset 2px 0 0 rgba(255, 93, 115, 0.66); }
+
+    .cell-strong { display: block; font-family: var(--mono); font-size: 10px; color: #dbe8f8; white-space: nowrap; }
+    .cell-sub { display: block; margin-top: 3px; color: var(--muted-2); font-size: 9px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cell-score { display: flex; align-items: center; gap: 7px; }
+    .score-bar { width: 44px; height: 3px; border-radius: 999px; background: rgba(148,163,184,.15); overflow: hidden; flex-shrink: 0; }
+    .score-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--cyan), var(--violet)); }
+    .cell-score b { font-family: var(--mono); font-weight: 500; color: #e5efff; font-size: 10px; }
+
+    .cell-hits { display: flex; flex-wrap: wrap; gap: 4px; max-width: 160px; }
+    .cell-hits .hit { font-size: 8px; padding: 3px 4px; }
+
+    .table-empty { padding: 36px 10px; text-align: center; color: var(--muted); font-size: 12px; }
+
+    .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; }
+    .pager-info { color: var(--muted); font-size: 10px; }
+    .pager-buttons { display: flex; gap: 6px; }
+    .tiny-btn {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(10, 16, 29, 0.55);
+      color: #b9c9dc;
+      padding: 6px 9px;
+      font-size: 10px;
+    }
+    .tiny-btn:hover:not(:disabled) { border-color: rgba(125,211,252,.4); color: #fff; }
+    .tiny-btn:disabled { opacity: .35; cursor: default; }
+
+    .eval-shell { margin-top: 18px; }
+    .eval-shell[hidden] { display: none; }
+
+    .eval-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 15px;
+      margin: 28px 0 15px;
+      flex-wrap: wrap;
+    }
+    .eval-head h2 { margin: 0; font-size: 22px; letter-spacing: -0.03em; }
+    .eval-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .label-stat {
+      display: flex; gap: 8px; flex-wrap: wrap;
+      font-size: 10px; color: var(--muted);
+    }
+    .label-stat span { border: 1px solid var(--line); padding: 6px 8px; border-radius: 7px; background: rgba(10,16,29,.55); }
+    .label-stat b { color: #d7e4f6; font-weight: 600; }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 11px;
+      margin-bottom: 15px;
+    }
+    .metric-card {
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(9, 15, 27, 0.55);
+    }
+    .metric-card span { display: block; color: var(--muted-2); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+    .metric-card b { display: block; margin-top: 7px; font-size: 20px; letter-spacing: -0.04em; color: #dce9f8; font-weight: 700; }
+    .metric-card b.good { color: var(--green); }
+    .metric-card b.warn { color: var(--orange); }
+
+    .eval-chart-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+    .eval-chart-grid .span-7 { grid-column: span 7; }
+    .eval-chart-grid .span-5 { grid-column: span 5; }
+
+    .comparison-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 13px; background: rgba(6, 11, 21, 0.45); }
+    .comparison-wrap table { min-width: 760px; }
+    .comparison-wrap tbody tr { cursor: default; }
+    .comparison-wrap tbody tr:hover { background: transparent; }
+    .comparison-wrap tbody tr.primary { background: rgba(77, 208, 225, 0.045); }
+    .comparison-wrap tbody td { font-family: var(--mono); font-size: 10px; }
+    .comparison-wrap td.name { font-family: var(--sans); color: #d6e4f5; font-weight: 600; }
+    .comparison-wrap td.name small { display: block; margin-top: 3px; color: var(--muted-2); font-weight: 400; }
+
+    .novelty-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 13px;
+      padding: 12px 13px;
+      border: 1px solid rgba(155, 140, 255, 0.18);
+      border-radius: 12px;
+      background: rgba(155, 140, 255, 0.045);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+    .novelty-note b { color: #d9d4ff; font-weight: 600; }
+    .novelty-note .split { color: var(--muted-2); }
+
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .note-card {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(10, 16, 29, 0.58);
+    }
+    .note-card h3 { margin: 0 0 9px; font-size: 13px; color: #d5e3f4; }
+    .note-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.75; }
+    .note-card b { color: #bdcde0; font-weight: 600; }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 32px 34px;
+      color: var(--muted-2);
+      font-size: 10px;
+      line-height: 1.7;
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .loading-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; animation: pulse 0.9s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+
+    @media (max-width: 1160px) {
+      .hero { grid-template-columns: 1fr; gap: 26px; }
+      .hero-card { max-width: 620px; }
+      .workspace { grid-template-columns: 1fr; }
+      .explorer { grid-template-columns: 1fr; }
+      .side-card { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 14px; align-items: start; }
+      .side-card > .card-head { grid-column: 1 / -1; }
+      .selected-summary { margin-bottom: 0; }
+      .side-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+      .charts-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 6; }
+      .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 820px) {
+      .topbar, main, footer { padding-left: 18px; padding-right: 18px; }
+      .topbar { padding-top: 16px; }
+      .top-meta { display: none; }
+      .hero { padding-top: 24px; }
+      .hero-lead { font-size: 14px; }
+      .control-card, .guide-card, .side-card, .table-card { padding: 17px; }
+      .params { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .charts-grid, .eval-chart-grid { grid-template-columns: 1fr; }
+      .charts-grid .span-4, .charts-grid .span-5, .charts-grid .span-6, .charts-grid .span-7, .charts-grid .span-8,
+      .eval-chart-grid .span-7, .eval-chart-grid .span-5 { grid-column: auto; }
+      .eval-chart-grid { gap: 16px; }
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .notes-grid { grid-template-columns: 1fr; }
+      .side-card { display: block; }
+      .side-charts { display: block; }
+      .chart { height: 260px; }
+      .chart.tall { height: 300px; }
+      .result-head { margin-top: 24px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="color:#7dd3fc">
+          <path d="M12 3 4.8 6v5.2c0 4.4 2.9 8.3 7.2 9.8 4.3-1.5 7.2-5.4 7.2-9.8V6L12 3Z"/>
+          <path d="M8.8 12.2 11 14.4l4.4-4.7"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <strong>加密流量异常检测</strong>
+        <span>traffic anomaly lab</span>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span class="top-pill"><span class="dot"></span>本地离线运行</span>
+      <span class="top-pill">Flask · IF / LOF / PCA</span>
+      <span class="top-pill">课程设计 · 2026</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="eyebrow">unsupervised encrypted traffic analytics</div>
+        <h1>看见加密流量里的<br><span class="grad">异常行为</span></h1>
+        <p class="hero-lead">
+          不解密、不看内容。把 <strong>PCAP 报文</strong>或<strong>流统计 CSV</strong> 变成 12 维可解释特征，
+          用 Isolation Forest、LOF 与 PCA 重构误差交叉判断，输出 Top-K 可疑流量、规则归因和可复现评估。
+        </p>
+        <div class="hero-tags">
+          <span class="tag"><b>双通道</b> CSV / PCAP</span>
+          <span class="tag"><b>3 个</b> 无监督模型</span>
+          <span class="tag"><b>本地</b> 零云端依赖</span>
+          <span class="tag"><b>可选</b> 标签评估</span>
+        </div>
+      </div>
+
+      <aside class="hero-card" aria-label="分析流程">
+        <div class="card-kicker">pipeline / 05 steps</div>
+        <div class="pipeline">
+          <div class="pipe-step">
+            <div class="pipe-num">01</div>
+            <div><strong>采集与解析</strong><span>pcap 走 TCP 流重组；CSV 直接进入特征校验。</span></div>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">02</div>
+            <div><strong>流级表征</strong><span>时长、包数、字节比、包长分布、IAT 统计与 TLS 握手元数据。</span></div>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">03</div>
+            <div><strong>多模型打分</strong><span>IF 看全局稀疏性，LOF 看局部密度，PCA 看重构误差。</span></div>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">04</div>
+            <div><strong>集成与 Top-K</strong><span>分位归一后加权融合，用污染率决定告警数量。</span></div>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">05</div>
+            <div><strong>解释与导出</strong><span>行为归因、PCA 投影、标签评估、CSV 与 HTML 报告。</span></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="workspace" aria-label="输入与参数">
+      <article class="card control-card">
+        <div class="card-head">
+          <div>
+            <div class="section-kicker">01 / input</div>
+            <h2>选择数据并启动检测</h2>
+            <p>文件只在本次请求内解析，不写入数据库，也不发送到外部服务。</p>
+          </div>
+          <div class="mode-switch" role="tablist" aria-label="输入类型">
+            <button type="button" class="mode-btn active" id="modeCsv" role="tab" aria-selected="true" data-mode="csv">CSV 统计</button>
+            <button type="button" class="mode-btn" id="modePcap" role="tab" aria-selected="false" data-mode="pcap">PCAP 报文</button>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择或拖拽流量文件">
+          <div class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4"/>
+              <path d="m7.5 8.5 4.5-4.5 4.5 4.5"/>
+              <path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/>
+            </svg>
+          </div>
+          <strong id="dropTitle">拖拽 CSV 文件到这里，或点击选择</strong>
+          <small id="dropHint">需要包含 12 个流量特征列；空文件、缺列与标签缺失会给出明确错误。</small>
+        </div>
+        <input type="file" id="fileInput" accept=".csv,.txt" hidden>
+
+        <div class="file-info" id="fileInfo" hidden>
+          <div class="file-type">DATA</div>
+          <div class="file-meta">
+            <strong id="fileName"></strong>
+            <span id="fileSize"></span>
+          </div>
+          <button type="button" class="icon-btn" id="removeFile" aria-label="移除文件" title="移除文件">×</button>
+        </div>
+
+        <div class="label-row">
+          <div class="label-hint"><b>标签可选。</b> 只在检测完成后用于计算 Precision / Recall / F1 / AUC；无标签也能完成排序。</div>
+          <button type="button" class="ghost-btn" id="pickLabels">选择标签 CSV（可选）</button>
+        </div>
+        <input type="file" id="labelInput" accept=".csv" hidden>
+        <div class="file-info" id="labelInfo" hidden>
+          <div class="file-type">Y</div>
+          <div class="file-meta">
+            <strong id="labelName"></strong>
+            <span id="labelSize"></span>
+          </div>
+          <button type="button" class="icon-btn" id="removeLabel" aria-label="移除标签文件" title="移除标签文件">×</button>
+        </div>
+
+        <div class="params">
+          <div class="field">
+            <label for="strategy">异常判定策略</label>
+            <select id="strategy">
+              {% for key in strategies %}
+              <option value="{{ key }}" {% if key == 'ensemble' %}selected{% endif %}>{{ strategy_labels[key] }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="contamination">污染率 / Top-K 比例</label>
+            <div class="contamination-wrap">
+              <input type="range" id="contamination" min="0.01" max="0.50" step="0.01" value="0.10" aria-label="污染率">
+              <div class="number-wrap"><input type="number" id="contaminationNumber" min="0.01" max="0.50" step="0.01" value="0.10"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="primary-btn" id="btnAnalyze">开始检测</button>
+          <button type="button" class="secondary-btn" id="btnDemoCsv">演示 CSV</button>
+          <button type="button" class="secondary-btn" id="btnDemoPcap">演示 PCAP</button>
+          <span class="action-spacer"></span>
+          <button type="button" class="ghost-btn" id="btnReset">清空</button>
+        </div>
+
+        <div class="alert" id="alert" hidden role="alert"></div>
+
+        <div class="sample-links">
+          <span>示例文件：</span>
+          <a href="/api/sample/csv">下载 CSV</a>
+          <a href="/api/sample/pcap">下载 PCAP</a>
+          <a href="/api/sample/labels">下载标签</a>
+        </div>
+      </article>
+
+      <aside class="card guide-card">
+        <div class="section-kicker">02 / method</div>
+        <h3>检测逻辑，不依赖黑盒</h3>
+        <p>无监督部分只使用流量统计特征；标签既不会参与训练，也不会影响 Top-K 排序。</p>
+        <div class="formula">
+          集成得分 = <b>0.35</b>·IF + <b>0.30</b>·LOF + <b>0.20</b>·PCA + <b>0.15</b>·规则<br>
+          Top-K = round(<b>污染率</b> × 流量数)
+        </div>
+        <div class="guide-list">
+          <div class="guide-item"><span class="tick">✓</span><div><b>不读取 payload 明文。</b> 只使用包长、时序、方向和 TLS 握手元数据。</div></div>
+          <div class="guide-item"><span class="tick">✓</span><div><b>PCAP 仅解析 IPv4/TCP。</b> 支持 Ethernet / VLAN / Linux SLL / raw IP 常见封装。</div></div>
+          <div class="guide-item"><span class="tick">✓</span><div><b>IF + LOF + PCA 互补。</b> 全局稀疏性、局部密度、低维重构误差分别衡量。</div></div>
+          <div class="guide-item"><span class="tick">✓</span><div><b>可复现。</b> 随机种子固定，规则阈值透明，评估包含 AUC、混淆矩阵和污染率敏感性。</div></div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="result-shell" id="resultShell" hidden>
+      <div class="result-head">
+        <div>
+          <div class="section-kicker">03 / findings</div>
+          <h2>检测结果与流级画像</h2>
+          <p id="resultDesc"></p>
+          <div class="meta-row" id="resultMeta"></div>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="secondary-btn" id="exportCsv">导出结果 CSV</button>
+          <button type="button" class="secondary-btn" id="exportHtml">导出 HTML 报告</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="charts-grid">
+        <article class="card chart-card span-4">
+          <div class="card-head">
+            <div><h3>风险分布</h3><p>按最终判定与模型票数分级</p></div>
+          </div>
+          <div class="chart" id="riskChart" aria-label="风险分布环形图"></div>
+        </article>
+
+        <article class="card chart-card span-8">
+          <div class="card-head">
+            <div><h3>PCA 流投影</h3><p>颜色 = 风险等级，点大小 = 是否进入 Top-K；点击散点可联动左侧画像</p></div>
+          </div>
+          <div class="chart tall" id="pcaChart" aria-label="PCA 散点图"></div>
+        </article>
+
+        <article class="card chart-card span-7">
+          <div class="card-head">
+            <div><h3>时间趋势</h3><p>按时间桶统计流量总数与被判异常数</p></div>
+          </div>
+          <div class="chart" id="trendChart" aria-label="时间趋势图"></div>
+        </article>
+
+        <article class="card chart-card span-5">
+          <div class="card-head">
+            <div><h3>得分分布</h3><p>当前策略的分位归一得分，虚线为 Top-K 分位</p></div>
+          </div>
+          <div class="chart" id="histChart" aria-label="得分分布图"></div>
+        </article>
+
+        <article class="card chart-card span-6">
+          <div class="card-head">
+            <div><h3>规则命中（异常流）</h3><p>仅统计进入最终 Top-K 的流量；规则是可解释的旁路证据</p></div>
+          </div>
+          <div class="chart" id="ruleChart" aria-label="规则命中图"></div>
+        </article>
+
+        <article class="card chart-card span-6">
+          <div class="card-head">
+            <div><h3>模型一致性</h3><p>每条异常流被 4 个基础模型中的多少个同时标记</p></div>
+          </div>
+          <div class="chart" id="voteChart" aria-label="模型一致性图"></div>
+        </article>
+      </div>
+
+      <div class="explorer">
+        <article class="card side-card" id="sideCard">
+          <div class="card-head">
+            <div><h3>选中流 · 行为画像</h3><p>点击右侧表格或 PCA 散点即可切换</p></div>
+          </div>
+          <div class="selected-summary" id="selectedSummary">
+            <div class="selected-top">
+              <div class="selected-id" id="selectedFlowId">—</div>
+              <span class="risk-badge" id="selectedRisk">—</span>
+            </div>
+            <div class="meta-grid" id="selectedMeta"></div>
+            <div class="hit-row" id="selectedHits"></div>
+            <ul class="reason-list" id="selectedReasons"></ul>
+          </div>
+          <div class="side-charts">
+            <div>
+              <div class="side-chart-title">行为分位画像 <span>0—100</span></div>
+              <div class="chart mini" id="radarChart" aria-label="行为画像雷达图"></div>
+            </div>
+            <div>
+              <div class="side-chart-title">IAT 序列 <span>相邻包间隔 / 秒</span></div>
+              <div class="chart mini" id="iatChart" aria-label="IAT 序列图"></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card table-card">
+          <div class="card-head">
+            <div><h3>流级结果</h3><p>按最终得分降序排列；点击一行查看归因</p></div>
+          </div>
+          <div class="table-toolbar">
+            <div class="search-wrap">
+              <input type="search" id="tableSearch" placeholder="搜索 flow_id / IP / SNI / JA3" aria-label="搜索流量">
+            </div>
+            <select id="riskFilter" aria-label="风险筛选">
+              <option value="all">全部风险</option>
+              <option value="高危">高危</option>
+              <option value="中危">中危</option>
+              <option value="可疑">可疑</option>
+              <option value="低危">低危</option>
+              <option value="正常">正常</option>
+            </select>
+          </div>
+          <p class="table-status" id="tableStatus"></p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>flow_id</th>
+                  <th>SNI / JA3</th>
+                  <th>目标</th>
+                  <th>包 / 字节</th>
+                  <th>得分</th>
+                  <th>风险</th>
+                  <th>命中规则</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <div class="pager-info" id="pagerInfo">—</div>
+            <div class="pager-buttons">
+              <button type="button" class="tiny-btn" id="prevPage">上一页</button>
+              <button type="button" class="tiny-btn" id="nextPage">下一页</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <section class="eval-shell" id="evalShell" hidden>
+        <div class="eval-head">
+          <div>
+            <div class="section-kicker">04 / evaluation · labels only</div>
+            <h2>有标签评估</h2>
+            <p>标签只用于事后核对，不参与无监督训练或 Top-K 排序。演示数据含 15% 合成异常，但检测污染率仍由用户控制。</p>
+          </div>
+          <div class="label-stat" id="labelStats"></div>
+        </div>
+
+        <div class="metric-grid" id="metricGrid"></div>
+
+        <div class="eval-chart-grid">
+          <article class="card chart-card span-7">
+            <div class="card-head">
+              <div><h3>污染率敏感性</h3><p>扫描 0.05—0.30：Precision / Recall / F1 如何变化</p></div>
+            </div>
+            <div class="chart" id="sensitivityChart" aria-label="污染率敏感性图"></div>
+          </article>
+          <article class="card chart-card span-5">
+            <div class="card-head">
+              <div><h3>异常子类型召回</h3><p>演示标签中的 C2、外传与探针行为分别被检出多少</p></div>
+            </div>
+            <div class="chart" id="subtypeChart" aria-label="异常子类型召回图"></div>
+          </article>
+        </div>
+
+        <article class="card chart-card" style="margin-top:16px">
+          <div class="card-head">
+            <div><h3>策略对比</h3><p>IF、LOF、PCA、规则与集成的同一口径评估</p></div>
+          </div>
+          <div class="comparison-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>策略</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1</th>
+                  <th>AUC</th>
+                  <th>TP</th>
+                  <th>FP</th>
+                  <th>FN</th>
+                  <th>TN</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonBody"></tbody>
+            </table>
+          </div>
+          <div class="novelty-note" id="noveltyNote"></div>
+        </article>
+      </section>
+    </section>
+
+    <section class="notes-grid" aria-label="方法与边界说明">
+      <article class="note-card">
+        <h3>数据边界</h3>
+        <p>PCAP 解析聚焦 <b>IPv4/TCP</b>，支持 TLS ClientHello 元数据；不解密应用数据，不覆盖 UDP / QUIC。CSV 只接受文档中定义的 12 个特征列。</p>
+      </article>
+      <article class="note-card">
+        <h3>模型边界</h3>
+        <p>这是<b>转导式 Top-K 排序</b>，不是有监督攻击分类。污染率改变告警数量，也会改变 Precision / Recall；AUC 对阈值不敏感，但不代表真实网络泛化能力。</p>
+      </article>
+      <article class="note-card">
+        <h3>评估边界</h3>
+        <p>没有标签时只能看结构、排序与行为证据；有标签时才能计算指标。演示数据为<b>合成流量</b>，用于验证流程和异常原理，不应当作真实网络性能结论。</p>
+      </article>
+      <article class="note-card">
+        <h3>安全与隐私</h3>
+        <p>全部计算在本地完成，页面没有外网脚本、CDN 或遥测。导出 CSV 会对公式前缀做转义；HTML 报告转义所有外部文本。</p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>加密流量异常检测与可视化分析平台 · 本地课程设计原型</span>
+    <span>IF / LOF / PCA · 12 维流级特征 · 无监督 Top-K · 离线 ECharts</span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='echarts.min.js') }}"></script>
+  <script>
+    const STRATEGIES = {{ strategies|tojson }};
+    const STRATEGY_LABELS = {{ strategy_labels|tojson }};
+    const DEFAULT_CONTAMINATION = {{ default_contamination|tojson }};
+    const RISK_ORDER = ['高危', '中危', '可疑', '低危', '正常'];
+    const RISK_COLORS = {
+      '高危': '#ff5d73',
+      '中危': '#ffb86b',
+      '可疑': '#f6e05e',
+      '低危': '#6ea8fe',
+      '正常': '#5eead4'
+    };
+    const RULE_LABELS = {
+      exfil: '数据外传',
+      beacon: '周期心跳',
+      probe: '短握手探针',
+      small_control: '小包控制'
+    };
+    const RULE_SHORT = {
+      exfil: '外传',
+      beacon: '心跳',
+      probe: '探针',
+      small_control: '小包'
+    };
+    const RISK_CLASS = {
+      '高危': 'risk-high',
+      '中危': 'risk-medium',
+      '可疑': 'risk-suspicious',
+      '低危': 'risk-low',
+      '正常': 'risk-normal'
+    };
+    const $ = (id) => document.getElementById(id);
+    const PAGE_SIZE = 50;
+    const MAX_FILE_MB = 64;
+
+    const state = {
+      mode: 'csv',
+      file: null,
+      labels: null,
+      strategy: 'ensemble',
+      contamination: DEFAULT_CONTAMINATION,
+      result: null,
+      evaluation: null,
+      demo: false,
+      demoMode: null,
+      lastRun: null,
+      loading: false,
+      selectedFlowId: null,
+      tablePage: 1,
+      tableQuery: '',
+      tableRisk: 'all',
+      charts: {}
+    };
+
+    function esc(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatBytes(bytes) {
+      const n = Number(bytes) || 0;
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+      return (n / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function formatNumber(value, digits = 0) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '—';
+      return n.toLocaleString('zh-CN', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits
+      });
+    }
+
+    function pct(value, digits = 1) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '—';
+      return (n * 100).toFixed(digits) + '%';
+    }
+
+    function showAlert(message, kind = 'error') {
+      const alert = $('alert');
+      alert.hidden = false;
+      alert.className = 'alert' + (kind === 'error' ? '' : ' ' + kind);
+      alert.textContent = message;
+    }
+
+    function hideAlert() {
+      const alert = $('alert');
+      alert.hidden = true;
+      alert.textContent = '';
+    }
+
+    function riskClass(risk) {
+      return RISK_CLASS[risk] || 'risk-normal';
+    }
+
+    function setMode(mode) {
+      const changed = state.mode !== mode;
+      state.mode = mode;
+      $('modeCsv').classList.toggle('active', mode === 'csv');
+      $('modePcap').classList.toggle('active', mode === 'pcap');
+      $('modeCsv').setAttribute('aria-selected', mode === 'csv' ? 'true' : 'false');
+      $('modePcap').setAttribute('aria-selected', mode === 'pcap' ? 'true' : 'false');
+      $('fileInput').accept = mode === 'csv' ? '.csv,.txt' : '.pcap,.cap';
+      $('dropTitle').textContent = mode === 'csv'
+        ? '拖拽 CSV 文件到这里，或点击选择'
+        : '拖拽 PCAP 文件到这里，或点击选择';
+      $('dropHint').textContent = mode === 'csv'
+        ? '需要包含 12 个流量特征列；空文件、缺列与标签缺失会给出明确错误。'
+        : '仅解析 IPv4/TCP，支持 Ethernet / VLAN / Linux SLL / raw IP 封装；无需解密。';
+      if (changed && state.file && !fileMatchesMode(state.file.name, mode)) {
+        state.file = null;
+        renderFileInfo();
+        showAlert('已切换输入类型，请重新选择匹配的文件。', 'info');
+      }
+    }
+
+    function fileMatchesMode(filename, mode) {
+      const ext = String(filename).toLowerCase().split('.').pop();
+      return mode === 'csv' ? ['csv', 'txt'].includes(ext) : ['pcap', 'cap'].includes(ext);
+    }
+
+    function selectFile(file) {
+      if (!file) return;
+      if (!fileMatchesMode(file.name, state.mode)) {
+        showAlert(`当前是 ${state.mode.toUpperCase()} 模式，请选择 ${state.mode === 'csv' ? '.csv/.txt' : '.pcap/.cap'} 文件。`, 'error');
+        return;
+      }
+      if (file.size > MAX_FILE_MB * 1024 * 1024) {
+        showAlert(`文件超过 ${MAX_FILE_MB} MB 限制。`, 'error');
+        return;
+      }
+      state.file = file;
+      hideAlert();
+      renderFileInfo();
+    }
+
+    function selectLabels(file) {
+      if (!file) return;
+      if (!String(file.name).toLowerCase().endsWith('.csv')) {
+        showAlert('标签文件必须是 CSV。', 'error');
+        return;
+      }
+      if (file.size > MAX_FILE_MB * 1024 * 1024) {
+        showAlert(`标签文件超过 ${MAX_FILE_MB} MB 限制。`, 'error');
+        return;
+      }
+      state.labels = file;
+      hideAlert();
+      renderLabelInfo();
+    }
+
+    function renderFileInfo() {
+      const box = $('fileInfo');
+      if (!state.file) {
+        box.hidden = true;
+        $('fileName').textContent = '';
+        $('fileSize').textContent = '';
+        return;
+      }
+      box.hidden = false;
+      $('fileName').textContent = state.file.name;
+      $('fileSize').textContent = `${state.mode.toUpperCase()} · ${formatBytes(state.file.size)} · 准备分析`;
+      box.querySelector('.file-type').textContent = state.mode === 'csv' ? 'CSV' : 'PCAP';
+    }
+
+    function renderLabelInfo() {
+      const box = $('labelInfo');
+      if (!state.labels) {
+        box.hidden = true;
+        $('labelName').textContent = '';
+        $('labelSize').textContent = '';
+        return;
+      }
+      box.hidden = false;
+      $('labelName').textContent = state.labels.name;
+      $('labelSize').textContent = `标签 · ${formatBytes(state.labels.size)} · 仅用于事后评估`;
+    }
+
+    function updateContamination(value) {
+      let n = Number(value);
+      if (!Number.isFinite(n)) n = DEFAULT_CONTAMINATION;
+      n = Math.min(0.5, Math.max(0.01, n));
+      state.contamination = Math.round(n * 100) / 100;
+      const range = $('contamination');
+      const number = $('contaminationNumber');
+      range.value = String(state.contamination);
+      number.value = state.contamination.toFixed(2);
+      const fill = ((state.contamination - 0.01) / 0.49) * 100;
+      range.style.setProperty('--fill', fill + '%');
+    }
+
+    function setLoading(loading) {
+      state.loading = loading;
+      const button = $('btnAnalyze');
+      button.disabled = loading;
+      $('btnDemoCsv').disabled = loading;
+      $('btnDemoPcap').disabled = loading;
+      button.innerHTML = loading
+        ? '<span class="loading-dot"></span>分析中…'
+        : '开始检测';
+    }
+
+    function buildForm(demo, demoMode) {
+      const form = new FormData();
+      form.append('strategy', state.strategy);
+      form.append('contamination', String(state.contamination));
+      if (demo) {
+        form.append('demo', '1');
+        form.append('demo_mode', demoMode);
+      } else {
+        form.append('mode', state.mode);
+        form.append('file', state.file, state.file.name);
+        if (state.labels) form.append('labels', state.labels, state.labels.name);
+      }
+      return form;
+    }
+
+    async function readJson(response) {
+      const text = await response.text();
+      try {
+        return JSON.parse(text);
+      } catch (_error) {
+        throw new Error(`服务器返回了异常内容（HTTP ${response.status}）。请查看终端日志。`);
+      }
+    }
+
+    async function runAnalysis(demo = false, demoMode = null) {
+      if (state.loading) return;
+      if (!demo && !state.file) {
+        showAlert('请先选择一个 CSV 或 PCAP 文件，或点击“演示 CSV / 演示 PCAP”。', 'error');
+        return;
+      }
+      hideAlert();
+      setLoading(true);
+      try {
+        const response = await fetch('/api/analyze', {
+          method: 'POST',
+          body: buildForm(demo, demoMode)
+        });
+        const data = await readJson(response);
+        if (!response.ok || !data.ok) {
+          throw new Error((data.error && data.error.message) || `分析失败（HTTP ${response.status}）。`);
+        }
+        state.result = data.analysis;
+        state.evaluation = data.evaluation || null;
+        state.demo = Boolean(data.demo);
+        state.demoMode = data.demo_mode || null;
+        state.lastRun = {
+          demo: demo,
+          demoMode: demoMode,
+          mode: state.mode,
+          file: state.file,
+          labels: state.labels,
+          strategy: state.strategy,
+          contamination: state.contamination
+        };
+        state.selectedFlowId = null;
+        state.tablePage = 1;
+        state.tableQuery = '';
+        state.tableRisk = 'all';
+        $('tableSearch').value = '';
+        $('riskFilter').value = 'all';
+        renderResult();
+        showAlert('分析完成。点击右侧表格或 PCA 散点，查看对应流的行为画像与规则归因。', 'success');
+      } catch (error) {
+        showAlert(error.message || '分析失败，请检查输入文件。', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function exportResult(kind) {
+      if (!state.lastRun) return;
+      hideAlert();
+      const run = state.lastRun;
+      const form = new FormData();
+      form.append('strategy', run.strategy);
+      form.append('contamination', String(run.contamination));
+      if (run.demo) {
+        form.append('demo', '1');
+        form.append('demo_mode', run.demoMode);
+      } else {
+        if (!run.file) return;
+        form.append('mode', run.mode);
+        form.append('file', run.file, run.file.name);
+        if (run.labels) form.append('labels', run.labels, run.labels.name);
+      }
+      const button = kind === 'csv' ? $('exportCsv') : $('exportHtml');
+      const original = button.textContent;
+      button.disabled = true;
+      button.textContent = '生成中…';
+      try {
+        const response = await fetch(`/api/export/${kind}`, { method: 'POST', body: form });
+        if (!response.ok) {
+          let message = `导出失败（HTTP ${response.status}）。`;
+          const text = await response.text();
+          try {
+            const data = JSON.parse(text);
+            message = (data.error && data.error.message) || message;
+          } catch (_error) {
+            // Keep the HTTP status fallback.
+          }
+          throw new Error(message);
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const disposition = response.headers.get('Content-Disposition') || '';
+        const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+        const fallbackName = kind === 'csv' ? 'anomaly_result.csv' : 'tls_traffic_report.html';
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filenameMatch && filenameMatch[1] ? filenameMatch[1] : fallbackName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        showAlert(kind === 'csv' ? '结果 CSV 已生成。' : 'HTML 报告已生成。', 'success');
+      } catch (error) {
+        showAlert(error.message || '导出失败。', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = original;
+      }
+    }
+
+    function resetApp() {
+      if (state.loading) return;
+      state.file = null;
+      state.labels = null;
+      state.result = null;
+      state.evaluation = null;
+      state.demo = false;
+      state.demoMode = null;
+      state.lastRun = null;
+      state.selectedFlowId = null;
+      state.tablePage = 1;
+      state.tableQuery = '';
+      state.tableRisk = 'all';
+      $('fileInput').value = '';
+      $('labelInput').value = '';
+      $('tableSearch').value = '';
+      $('riskFilter').value = 'all';
+      $('strategy').value = 'ensemble';
+      state.strategy = 'ensemble';
+      updateContamination(DEFAULT_CONTAMINATION);
+      renderFileInfo();
+      renderLabelInfo();
+      hideAlert();
+      $('resultShell').hidden = true;
+      $('evalShell').hidden = true;
+      setMode('csv');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderResult() {
+      const result = state.result;
+      if (!result) return;
+      $('resultShell').hidden = false;
+      renderResultHeader();
+      renderKpis();
+      const flows = result.flows || [];
+      if (flows.length) {
+        const first = flows.find((flow) => flow.final_anomaly) || flows[0];
+        state.selectedFlowId = first.flow_id;
+      }
+      renderTable();
+      renderSelectedFlow();
+      renderEvaluation();
+      setTimeout(() => {
+        renderAllCharts();
+        if (result.meta && result.meta.ui_truncated) {
+          showAlert(`浏览器表格只展示前 ${result.meta.ui_visible_flows} 条流；完整结果请导出 CSV。`, 'info');
+        }
+      }, 40);
+      setTimeout(() => {
+        $('resultShell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+
+    function renderResultHeader() {
+      const result = state.result;
+      const meta = result.meta || {};
+      const summary = result.summary || {};
+      const strategyLabel = STRATEGY_LABELS[meta.strategy] || meta.strategy;
+      const source = String(meta.source || '').toUpperCase();
+      const pcaVar = (meta.pca_explained_variance || [])
+        .map((value) => (Number(value) * 100).toFixed(1) + '%')
+        .join(' / ');
+      $('resultDesc').textContent = state.demo
+        ? `演示数据（${String(state.demoMode || meta.source).toUpperCase()}）已完成无监督检测；评估标签只用于事后核对。`
+        : `已对 ${meta.filename || '上传文件'} 完成无监督检测；标签不会改变异常排序。`;
+      const chips = [
+        ['来源', state.demo ? `演示 ${source}` : source],
+        ['策略', strategyLabel],
+        ['污染率', pct(meta.contamination, 0)],
+        ['Top-K', `${formatNumber(summary.top_k)} / ${formatNumber(summary.total_flows)}`],
+        ['PCA 解释方差', pcaVar || '—']
+      ];
+      $('resultMeta').innerHTML = chips.map(([label, value]) =>
+        `<span class="meta-chip">${esc(label)} <b>${esc(value)}</b></span>`
+      ).join('');
+    }
+
+    function renderKpis() {
+      const result = state.result;
+      const summary = result.summary || {};
+      const risks = summary.risk_counts || {};
+      const total = summary.total_flows || 0;
+      const anomalies = summary.anomaly_flows || 0;
+      const high = risks['高危'] || 0;
+      const medium = risks['中危'] || 0;
+      const suspicious = risks['可疑'] || 0;
+      const quiet = (risks['低危'] || 0) + (risks['正常'] || 0);
+      const cards = [
+        ['流总数', formatNumber(total), '来自 PCAP 解析或 CSV 特征表', 'cyan'],
+        ['判定异常', formatNumber(anomalies), `污染率 ${pct(summary.contamination, 0)} · Top-K=${formatNumber(summary.top_k)}`, 'red'],
+        ['高危信号', formatNumber(high), `中危 ${formatNumber(medium)} · 可疑 ${formatNumber(suspicious)}`, 'orange'],
+        ['低危 / 正常', formatNumber(quiet), '未进入最终 Top-K 的流量', 'green']
+      ];
+      $('kpiGrid').innerHTML = cards.map(([label, value, sub, tone]) => `
+        <article class="kpi" data-tone="${tone}">
+          <div class="kpi-label">${esc(label)}</div>
+          <div class="kpi-value">${esc(value)}</div>
+          <div class="kpi-sub">${esc(sub)}</div>
+        </article>
+      `).join('');
+    }
+
+    function renderEvaluation() {
+      const evaluation = state.evaluation;
+      const shell = $('evalShell');
+      if (!evaluation || !evaluation.available) {
+        shell.hidden = true;
+        return;
+      }
+      shell.hidden = false;
+      const summary = evaluation.summary || {};
+      const metrics = summary.primary_metrics || {};
+      const stats = evaluation.label_stats || {};
+      $('labelStats').innerHTML = `
+        <span>正常标签 <b>${formatNumber(stats.normal)}</b></span>
+        <span>异常标签 <b>${formatNumber(stats.anomaly)}</b></span>
+        <span>当前策略 <b>${esc(summary.primary_strategy_label || summary.primary_strategy || '—')}</b></span>
+      `;
+
+      const metricCards = [
+        ['Precision', metrics.precision, '查准率'],
+        ['Recall', metrics.recall, '查全率'],
+        ['F1', metrics.f1, '调和平均'],
+        ['AUC', metrics.auc, '排序能力'],
+        ['Accuracy', metrics.accuracy, '整体准确'],
+        ['Avg. Precision', metrics.average_precision, 'PR 曲线']
+      ];
+      $('metricGrid').innerHTML = metricCards.map(([label, value, hint]) => {
+        const n = Number(value);
+        const tone = label === 'Recall' && n < 0.6 ? 'warn' : (n >= 0.75 ? 'good' : '');
+        return `
+          <div class="metric-card">
+            <span>${esc(label)}</span>
+            <b class="${tone}">${Number.isFinite(n) ? n.toFixed(3) : '—'}</b>
+            <div class="kpi-sub">${esc(hint)}</div>
+          </div>
+        `;
+      }).join('');
+
+      const allMetrics = evaluation.metrics || {};
+      const order = ['if', 'lof', 'pca', 'rules', 'ensemble'];
+      $('comparisonBody').innerHTML = order.filter((key) => allMetrics[key]).map((key) => {
+        const m = allMetrics[key];
+        const c = m.confusion || {};
+        const primary = key === summary.primary_strategy;
+        return `
+          <tr class="${primary ? 'primary' : ''}">
+            <td class="name">${esc(STRATEGY_LABELS[key] || key)}${primary ? ' <small>当前策略</small>' : ''}</td>
+            <td>${Number(m.precision).toFixed(3)}</td>
+            <td>${Number(m.recall).toFixed(3)}</td>
+            <td>${Number(m.f1).toFixed(3)}</td>
+            <td>${Number(m.auc).toFixed(3)}</td>
+            <td>${formatNumber(c.tp)}</td>
+            <td>${formatNumber(c.fp)}</td>
+            <td>${formatNumber(c.fn)}</td>
+            <td>${formatNumber(c.tn)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const novelty = evaluation.novelty || {};
+      if (novelty.available && novelty.metrics) {
+        const items = ['if', 'lof', 'pca', 'ensemble']
+          .filter((key) => novelty.metrics[key])
+          .map((key) => `${esc(STRATEGY_LABELS[key] || key)} <b>${Number(novelty.metrics[key].auc).toFixed(3)}</b>`)
+          .join('<span class="split"> · </span>');
+        $('noveltyNote').hidden = false;
+        $('noveltyNote').innerHTML = `
+          <span><b>留出正常流 AUC</b>（仅用正常流训练，测试集含留出正常 + 全部异常）：</span>
+          <span>${items}</span>
+        `;
+      } else {
+        $('noveltyNote').hidden = true;
+      }
+      setTimeout(() => renderEvaluationCharts(), 30);
+    }
+
+    function getSelectedFlow() {
+      const flows = (state.result && state.result.flows) || [];
+      return flows.find((flow) => flow.flow_id === state.selectedFlowId) || null;
+    }
+
+    function renderSelectedFlow() {
+      const flow = getSelectedFlow();
+      if (!flow) return;
+      $('selectedFlowId').textContent = flow.flow_id;
+      const badge = $('selectedRisk');
+      badge.textContent = flow.risk_level;
+      badge.className = 'risk-badge ' + riskClass(flow.risk_level);
+      $('selectedMeta').innerHTML = [
+        ['时间（UTC）', flow.timestamp],
+        ['源 → 目标', `${flow.src_ip}:${flow.src_port} → ${flow.dst_ip}:${flow.dst_port}`],
+        ['SNI', flow.sni || '—'],
+        ['JA3', flow.ja3 || 'none'],
+        ['包 / 字节', `${formatNumber(flow.total_pkts)} / ${formatNumber(flow.total_bytes)}`],
+        ['持续时间', `${Number(flow.duration_s).toFixed(3)} s`],
+        ['上下行字节比', Number(flow.up_down_byte_ratio).toFixed(2)],
+        ['最终得分', Number(flow.final_score).toFixed(4)]
+      ].map(([label, value]) => `
+        <div class="meta-item"><span>${esc(label)}</span><b class="mono" title="${esc(value)}">${esc(value)}</b></div>
+      `).join('');
+
+      const hits = flow.rule_hits || [];
+      $('selectedHits').innerHTML = hits.length
+        ? hits.map((hit) => `<span class="hit">${esc(RULE_LABELS[hit] || hit)}</span>`).join('')
+        : '<span class="hit neutral">无硬规则命中</span>';
+
+      const reasons = flow.reasons || [];
+      $('selectedReasons').innerHTML = reasons.map((reason) => `<li>${esc(reason)}</li>`).join('');
+
+      // Update both small charts after selection.
+      if (state.result) {
+        renderRadarChart(flow);
+        renderIatChart(flow);
+      }
+    }
+
+    function renderTable() {
+      const result = state.result;
+      if (!result) return;
+      const query = state.tableQuery.trim().toLowerCase();
+      const risk = state.tableRisk;
+      const filtered = (result.flows || []).filter((flow) => {
+        if (risk !== 'all' && flow.risk_level !== risk) return false;
+        if (!query) return true;
+        const haystack = [
+          flow.flow_id, flow.src_ip, flow.dst_ip, flow.sni, flow.ja3,
+          String(flow.src_port), String(flow.dst_port)
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+      const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      state.tablePage = Math.min(Math.max(1, state.tablePage), pages);
+      const start = (state.tablePage - 1) * PAGE_SIZE;
+      const rows = filtered.slice(start, start + PAGE_SIZE);
+      const tbody = $('tableBody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7"><div class="table-empty">没有匹配的流量。调整搜索词或风险筛选。</div></td></tr>';
+      } else {
+        tbody.innerHTML = rows.map((flow) => {
+          const score = Math.max(0, Math.min(1, Number(flow.final_score) || 0));
+          const hits = flow.rule_hits || [];
+          const hitHtml = hits.length
+            ? hits.map((hit) => `<span class="hit">${esc(RULE_SHORT[hit] || hit)}</span>`).join('')
+            : '<span class="hit neutral">模型</span>';
+          return `
+            <tr data-id="${esc(flow.flow_id)}" class="${flow.final_anomaly ? 'is-anomaly' : ''} ${flow.flow_id === state.selectedFlowId ? 'active' : ''}">
+              <td><span class="cell-strong">${esc(flow.flow_id)}</span><span class="cell-sub">${esc(flow.timestamp)}</span></td>
+              <td><span class="cell-strong">${esc(flow.sni || '—')}</span><span class="cell-sub">${esc(flow.ja3 || 'none')}</span></td>
+              <td><span class="cell-strong">${esc(flow.dst_ip)}:${esc(flow.dst_port)}</span><span class="cell-sub">${esc(flow.tls_version || 'unknown')}</span></td>
+              <td><span class="cell-strong">${formatNumber(flow.total_pkts)} / ${formatNumber(flow.total_bytes)}</span><span class="cell-sub">${Number(flow.duration_s).toFixed(2)} s</span></td>
+              <td>
+                <div class="cell-score">
+                  <span class="score-bar"><i style="width:${(score * 100).toFixed(1)}%"></i></span>
+                  <b>${score.toFixed(3)}</b>
+                </div>
+              </td>
+              <td><span class="risk-badge ${riskClass(flow.risk_level)}">${esc(flow.risk_level)}</span></td>
+              <td><div class="cell-hits">${hitHtml}</div></td>
+            </tr>
+          `;
+        }).join('');
+      }
+      const total = (result.flows || []).length;
+      const truncated = result.meta && result.meta.ui_truncated;
+      $('tableStatus').textContent = `匹配 ${filtered.length} 条 / 当前展示 ${rows.length} 条 / 共 ${total} 条${truncated ? '（浏览器仅显示前 1500 条，完整结果请导出）' : ''}`;
+      $('pagerInfo').textContent = `第 ${state.tablePage} / ${pages} 页`;
+      $('prevPage').disabled = state.tablePage <= 1;
+      $('nextPage').disabled = state.tablePage >= pages;
+    }
+
+    function selectFlow(flowId) {
+      state.selectedFlowId = flowId;
+      document.querySelectorAll('#tableBody tr[data-id]').forEach((row) => {
+        row.classList.toggle('active', row.getAttribute('data-id') === flowId);
+      });
+      renderSelectedFlow();
+    }
+
+    function disposeCharts() {
+      Object.values(state.charts).forEach((chart) => {
+        if (chart && !chart.isDisposed()) chart.dispose();
+      });
+      state.charts = {};
+    }
+
+    function chartFor(id) {
+      const element = $(id);
+      if (!element) return null;
+      if (!state.charts[id]) {
+        state.charts[id] = echarts.init(element, null, { renderer: 'canvas' });
+      }
+      return state.charts[id];
+    }
+
+    function tooltipBase() {
+      return {
+        backgroundColor: 'rgba(8, 13, 24, 0.96)',
+        borderColor: 'rgba(125, 211, 252, 0.24)',
+        borderWidth: 1,
+        padding: [10, 12],
+        textStyle: { color: '#e6edf7', fontSize: 12 },
+        extraCssText: 'border-radius: 10px; box-shadow: 0 12px 34px rgba(0,0,0,.45);'
+      };
+    }
+
+    function axisCategory() {
+      return {
+        axisLine: { lineStyle: { color: 'rgba(148,163,184,.17)' } },
+        axisTick: { show: false },
+        axisLabel: { color: '#8192a9', fontSize: 10 },
+        splitLine: { lineStyle: { color: 'rgba(148,163,184,.07)' } }
+      };
+    }
+
+    function renderAllCharts() {
+      if (!state.result) return;
+      renderRiskChart();
+      renderPcaChart();
+      renderTrendChart();
+      renderHistChart();
+      renderRuleChart();
+      renderVoteChart();
+      const flow = getSelectedFlow();
+      if (flow) {
+        renderRadarChart(flow);
+        renderIatChart(flow);
+      } else {
+        renderRadarChart(null);
+        renderIatChart(null);
+      }
+      renderEvaluationCharts();
+      setTimeout(() => {
+        Object.values(state.charts).forEach((chart) => {
+          if (chart && !chart.isDisposed()) chart.resize();
+        });
+      }, 80);
+    }
+
+    function renderEvaluationCharts() {
+      if (!state.evaluation || !state.evaluation.available) return;
+      renderSensitivityChart();
+      renderSubtypeChart();
+    }
+
+    function renderRiskChart() {
+      const chart = chartFor('riskChart');
+      if (!chart) return;
+      const data = (state.result.risk_distribution || []).map((item) => ({
+        name: item.name,
+        value: item.value,
+        itemStyle: { color: RISK_COLORS[item.name] || '#64748b' }
+      }));
+      const total = (state.result.summary && state.result.summary.total_flows) || 0;
+      chart.setOption({
+        animationDuration: 600,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'item',
+          formatter: (p) => `<b>${esc(p.name)}</b><br/>流量数：${formatNumber(p.value)}<br/>占比：${total ? pct(p.value / total) : '—'}`
+        },
+        title: {
+          text: formatNumber(total),
+          subtext: '流量总数',
+          left: 'center',
+          top: '31%',
+          textStyle: { color: '#e6edf7', fontSize: 27, fontWeight: 750 },
+          subtextStyle: { color: '#75879f', fontSize: 10 },
+          itemGap: 5
+        },
+        legend: {
+          bottom: 0,
+          left: 'center',
+          gap: 9,
+          itemWidth: 8,
+          itemHeight: 8,
+          icon: 'circle',
+          textStyle: { color: '#8494aa', fontSize: 10 }
+        },
+        series: [{
+          type: 'pie',
+          radius: ['56%', '77%'],
+          center: ['50%', '46%'],
+          avoidLabelOverlap: true,
+          padAngle: 2,
+          itemStyle: { borderRadius: 5, borderColor: '#0c1524', borderWidth: 2 },
+          label: { show: false },
+          labelLine: { show: false },
+          emphasis: { scale: true, scaleSize: 5 },
+          data
+        }]
+      }, true);
+    }
+
+    function renderPcaChart() {
+      const chart = chartFor('pcaChart');
+      if (!chart) return;
+      const meta = state.result.meta || {};
+      const variance = meta.pca_explained_variance || [];
+      const xLabel = variance[0] !== undefined ? `PCA 1 (${(Number(variance[0]) * 100).toFixed(1)}%)` : 'PCA 1';
+      const yLabel = variance[1] !== undefined ? `PCA 2 (${(Number(variance[1]) * 100).toFixed(1)}%)` : 'PCA 2';
+      const points = (state.result.flows || []).map((flow) => ({
+        value: [Number(flow.pca_x), Number(flow.pca_y)],
+        flowId: flow.flow_id,
+        risk: flow.risk_level,
+        score: Number(flow.final_score),
+        isAnomaly: Boolean(flow.final_anomaly),
+        src: flow.src_ip,
+        dst: flow.dst_ip,
+        dport: flow.dst_port,
+        sni: flow.sni,
+        symbolSize: flow.final_anomaly ? 10 : 5,
+        itemStyle: {
+          color: RISK_COLORS[flow.risk_level] || '#64748b',
+          opacity: flow.final_anomaly ? 0.96 : 0.48,
+          borderColor: flow.final_anomaly ? 'rgba(255,255,255,.5)' : 'transparent',
+          borderWidth: flow.final_anomaly ? 1 : 0
+        }
+      }));
+      chart.setOption({
+        animationDuration: 500,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'item',
+          formatter: (p) => {
+            const d = p.data;
+            return `<b>${esc(d.flowId)}</b><br/>
+              <span style="color:#91a3ba">风险</span>　${esc(d.risk)}<br/>
+              <span style="color:#91a3ba">得分</span>　${Number(d.score).toFixed(4)}<br/>
+              <span style="color:#91a3ba">目标</span>　${esc(d.dst)}:${esc(d.dport)}<br/>
+              <span style="color:#91a3ba">SNI</span>　${esc(d.sni || '—')}`;
+          }
+        },
+        grid: { left: 54, right: 18, top: 16, bottom: 38 },
+        xAxis: {
+          type: 'value',
+          name: xLabel,
+          nameLocation: 'middle',
+          nameGap: 25,
+          nameTextStyle: { color: '#8192a9', fontSize: 10 },
+          ...axisCategory()
+        },
+        yAxis: {
+          type: 'value',
+          name: yLabel,
+          nameLocation: 'middle',
+          nameGap: 38,
+          nameTextStyle: { color: '#8192a9', fontSize: 10 },
+          ...axisCategory()
+        },
+        series: [{
+          type: 'scatter',
+          data: points,
+          progressive: 500,
+          emphasis: { focus: 'self', scale: 1.4 },
+          cursor: 'pointer'
+        }]
+      }, true);
+      chart.off('click');
+      chart.on('click', (params) => {
+        if (params.data && params.data.flowId) {
+          selectFlow(params.data.flowId);
+        }
+      });
+    }
+
+    function renderTrendChart() {
+      const chart = chartFor('trendChart');
+      if (!chart) return;
+      const trend = state.result.trend || [];
+      chart.setOption({
+        animationDuration: 500,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const total = params.find((p) => p.seriesName === '总流量');
+            const anomaly = params.find((p) => p.seriesName === '异常流量');
+            return `<b>${esc(params[0] ? params[0].axisValue : '')}</b><br/>
+              <span style="color:#7dd3fc">总流量</span>　${total ? formatNumber(total.value) : 0}<br/>
+              <span style="color:#ff8a9a">异常流量</span>　${anomaly ? formatNumber(anomaly.value) : 0}`;
+          }
+        },
+        legend: {
+          top: 0,
+          right: 0,
+          itemWidth: 9,
+          itemHeight: 9,
+          icon: 'roundRect',
+          textStyle: { color: '#8192a9', fontSize: 10 }
+        },
+        grid: { left: 44, right: 38, top: 30, bottom: 34 },
+        xAxis: {
+          type: 'category',
+          data: trend.map((item) => item.time),
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 10, hideOverlap: true }
+        },
+        yAxis: [
+          {
+            type: 'value',
+            name: '总数',
+            nameTextStyle: { color: '#6f8199', fontSize: 9 },
+            ...axisCategory()
+          },
+          {
+            type: 'value',
+            name: '异常',
+            nameTextStyle: { color: '#6f8199', fontSize: 9 },
+            ...axisCategory(),
+            splitLine: { show: false }
+          }
+        ],
+        series: [
+          {
+            name: '总流量',
+            type: 'bar',
+            barWidth: 8,
+            data: trend.map((item) => item.total),
+            itemStyle: { color: 'rgba(77,208,225,.26)', borderRadius: [3, 3, 0, 0] },
+            emphasis: { itemStyle: { color: 'rgba(77,208,225,.55)' } }
+          },
+          {
+            name: '异常流量',
+            type: 'line',
+            yAxisIndex: 1,
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 4,
+            data: trend.map((item) => item.anomaly),
+            lineStyle: { color: '#ff5d73', width: 2 },
+            itemStyle: { color: '#ff8a9a', borderColor: '#0b1220', borderWidth: 2 },
+            areaStyle: { color: 'rgba(255,93,115,.06)' }
+          }
+        ]
+      }, true);
+    }
+
+    function renderHistChart() {
+      const chart = chartFor('histChart');
+      if (!chart) return;
+      const hist = state.result.score_histogram || { labels: [], counts: [] };
+      const contamination = Number(state.result.meta.contamination || 0);
+      const threshold = Math.max(0, Math.min(100, (1 - contamination) * 100));
+      const thresholdIndex = Math.min(
+        Math.max(0, hist.labels.length - 1),
+        Math.floor((1 - contamination) * Math.max(1, hist.labels.length))
+      );
+      const thresholdLabel = hist.labels[thresholdIndex] || '';
+      chart.setOption({
+        animationDuration: 500,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const p = params[0];
+            return `<b>${esc(p.axisValue)}</b><br/>流量数：${formatNumber(p.value)}`;
+          }
+        },
+        grid: { left: 42, right: 18, top: 18, bottom: 33 },
+        xAxis: {
+          type: 'category',
+          data: hist.labels,
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 9, rotate: 30, hideOverlap: true }
+        },
+        yAxis: { type: 'value', ...axisCategory() },
+        series: [{
+          type: 'bar',
+          data: hist.counts,
+          barWidth: '58%',
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(155,140,255,.9)' },
+              { offset: 1, color: 'rgba(77,208,225,.35)' }
+            ]),
+            borderRadius: [4, 4, 0, 0]
+          },
+          markLine: {
+            symbol: ['none', 'none'],
+            lineStyle: { color: '#ffb86b', type: 'dashed', width: 1.2 },
+            label: { color: '#ffb86b', fontSize: 9, formatter: `Top-K 分位 ${threshold.toFixed(0)}%` },
+            data: [{ xAxis: thresholdLabel }]
+          }
+        }]
+      }, true);
+    }
+
+    function renderRuleChart() {
+      const chart = chartFor('ruleChart');
+      if (!chart) return;
+      const counts = { exfil: 0, beacon: 0, probe: 0, small_control: 0 };
+      const anomalies = (state.result.flows || []).filter((flow) => flow.final_anomaly);
+      anomalies.forEach((flow) => {
+        (flow.rule_hits || []).forEach((hit) => {
+          if (counts[hit] !== undefined) counts[hit] += 1;
+        });
+      });
+      const order = ['exfil', 'beacon', 'probe', 'small_control'];
+      chart.setOption({
+        animationDuration: 500,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const p = params[0];
+            return `<b>${esc(p.name)}</b><br/>命中异常流：${formatNumber(p.value)} 条`;
+          }
+        },
+        grid: { left: 70, right: 30, top: 10, bottom: 22 },
+        xAxis: { type: 'value', ...axisCategory() },
+        yAxis: {
+          type: 'category',
+          data: order.map((key) => RULE_LABELS[key]),
+          ...axisCategory(),
+          axisLabel: { color: '#9aacbf', fontSize: 10 }
+        },
+        series: [{
+          type: 'bar',
+          data: order.map((key) => counts[key]),
+          barWidth: 12,
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+              { offset: 0, color: 'rgba(255,93,115,.35)' },
+              { offset: 1, color: '#ff8a9a' }
+            ]),
+            borderRadius: [0, 4, 4, 0]
+          },
+          label: { show: true, position: 'right', color: '#b9c9dd', fontSize: 10 }
+        }]
+      }, true);
+    }
+
+    function renderVoteChart() {
+      const chart = chartFor('voteChart');
+      if (!chart) return;
+      const counts = [0, 0, 0, 0, 0];
+      (state.result.flows || []).filter((flow) => flow.final_anomaly).forEach((flow) => {
+        const votes = ['if_flag', 'lof_flag', 'pca_flag', 'rules_flag']
+          .filter((key) => Boolean(flow[key])).length;
+        counts[votes] += 1;
+      });
+      chart.setOption({
+        animationDuration: 500,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const p = params[0];
+            return `<b>${esc(p.axisValue)}</b><br/>异常流：${formatNumber(p.value)} 条`;
+          }
+        },
+        grid: { left: 42, right: 18, top: 18, bottom: 30 },
+        xAxis: {
+          type: 'category',
+          data: ['0 / 4', '1 / 4', '2 / 4', '3 / 4', '4 / 4'],
+          ...axisCategory()
+        },
+        yAxis: { type: 'value', ...axisCategory() },
+        series: [{
+          type: 'bar',
+          data: counts,
+          barWidth: '46%',
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#9b8cff' },
+              { offset: 1, color: 'rgba(77,208,225,.32)' }
+            ]),
+            borderRadius: [4, 4, 0, 0]
+          },
+          label: { show: true, position: 'top', color: '#b9c9dd', fontSize: 10 }
+        }]
+      }, true);
+    }
+
+    function renderRadarChart(flow) {
+      const chart = chartFor('radarChart');
+      if (!chart) return;
+      if (!flow) {
+        chart.clear();
+        chart.setOption({
+          graphic: [{ type: 'text', left: 'center', top: 'middle', style: { text: '选择一条流查看画像', fill: '#65748a', fontSize: 11 } }]
+        });
+        return;
+      }
+      const radar = flow.radar || [];
+      const color = RISK_COLORS[flow.risk_level] || '#6ea8fe';
+      chart.setOption({
+        animationDuration: 300,
+        tooltip: { ...tooltipBase(), trigger: 'item' },
+        radar: {
+          center: ['50%', '53%'],
+          radius: '61%',
+          splitNumber: 4,
+          indicator: radar.map((item) => ({ name: item.name, max: 100 })),
+          axisName: { color: '#8fa2b8', fontSize: 9 },
+          splitLine: { lineStyle: { color: 'rgba(148,163,184,.12)' } },
+          splitArea: { areaStyle: { color: ['rgba(255,255,255,.01)', 'rgba(255,255,255,.025)'] } },
+          axisLine: { lineStyle: { color: 'rgba(148,163,184,.12)' } }
+        },
+        series: [{
+          type: 'radar',
+          symbol: 'circle',
+          symbolSize: 3,
+          data: [{
+            value: radar.map((item) => item.value),
+            name: flow.risk_level,
+            lineStyle: { color, width: 1.5 },
+            itemStyle: { color },
+            areaStyle: { color, opacity: 0.15 }
+          }]
+        }]
+      }, true);
+    }
+
+    function renderIatChart(flow) {
+      const chart = chartFor('iatChart');
+      if (!chart) return;
+      if (!flow || !flow.iat_series || !flow.iat_series.length) {
+        chart.clear();
+        chart.setOption({
+          graphic: [{ type: 'text', left: 'center', top: 'middle', style: { text: '无可用 IAT 序列', fill: '#65748a', fontSize: 11 } }]
+        });
+        return;
+      }
+      const data = flow.iat_series.map((value) => Number(value));
+      chart.setOption({
+        animationDuration: 250,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          formatter: (params) => {
+            const p = params[0];
+            return `第 ${Number(p.dataIndex) + 1} 个间隔<br/>${Number(p.value).toFixed(4)} s`;
+          }
+        },
+        grid: { left: 38, right: 10, top: 12, bottom: 26 },
+        xAxis: {
+          type: 'category',
+          data: data.map((_, index) => index + 1),
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 9, hideOverlap: true }
+        },
+        yAxis: {
+          type: 'value',
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 9, formatter: (value) => value.toFixed(2) }
+        },
+        series: [{
+          type: 'line',
+          data,
+          smooth: 0.25,
+          symbol: 'none',
+          lineStyle: { color: '#7dd3fc', width: 1.4 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(77,208,225,.25)' },
+              { offset: 1, color: 'rgba(77,208,225,0)' }
+            ])
+          }
+        }]
+      }, true);
+    }
+
+    function renderSensitivityChart() {
+      const chart = chartFor('sensitivityChart');
+      if (!chart) return;
+      const rows = state.evaluation.sensitivity || [];
+      chart.setOption({
+        animationDuration: 450,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          formatter: (params) => {
+            const row = rows[params[0].dataIndex] || {};
+            return `<b>污染率 ${pct(row.contamination, 0)}</b><br/>
+              <span style="color:#7dd3fc">Precision</span>　${Number(row.precision).toFixed(3)}<br/>
+              <span style="color:#ffb86b">Recall</span>　${Number(row.recall).toFixed(3)}<br/>
+              <span style="color:#9b8cff">F1</span>　${Number(row.f1).toFixed(3)}`;
+          }
+        },
+        legend: {
+          top: 0,
+          right: 0,
+          itemWidth: 10,
+          itemHeight: 3,
+          textStyle: { color: '#8192a9', fontSize: 10 }
+        },
+        grid: { left: 42, right: 18, top: 28, bottom: 32 },
+        xAxis: {
+          type: 'category',
+          data: rows.map((row) => pct(row.contamination, 0)),
+          ...axisCategory()
+        },
+        yAxis: {
+          type: 'value',
+          min: 0,
+          max: 1,
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 9, formatter: (value) => value.toFixed(1) }
+        },
+        series: [
+          {
+            name: 'Precision', type: 'line', smooth: true, symbolSize: 5,
+            data: rows.map((row) => row.precision),
+            lineStyle: { color: '#7dd3fc', width: 2 }, itemStyle: { color: '#7dd3fc' }
+          },
+          {
+            name: 'Recall', type: 'line', smooth: true, symbolSize: 5,
+            data: rows.map((row) => row.recall),
+            lineStyle: { color: '#ffb86b', width: 2 }, itemStyle: { color: '#ffb86b' }
+          },
+          {
+            name: 'F1', type: 'line', smooth: true, symbolSize: 5,
+            data: rows.map((row) => row.f1),
+            lineStyle: { color: '#9b8cff', width: 2 }, itemStyle: { color: '#9b8cff' }
+          }
+        ]
+      }, true);
+    }
+
+    function renderSubtypeChart() {
+      const chart = chartFor('subtypeChart');
+      if (!chart) return;
+      const rows = state.evaluation.subtypes || [];
+      const names = rows.map((row) => row.attack_type || 'unknown');
+      const values = rows.map((row) => Number(row.recall) || 0);
+      chart.setOption({
+        animationDuration: 450,
+        tooltip: {
+          ...tooltipBase(),
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const row = rows[params[0].dataIndex] || {};
+            return `<b>${esc(row.attack_type || 'unknown')}</b><br/>
+              检出 ${formatNumber(row.detected)} / ${formatNumber(row.total)}<br/>
+              Recall ${Number(row.recall).toFixed(3)}`;
+          }
+        },
+        grid: { left: 94, right: 34, top: 10, bottom: 24 },
+        xAxis: {
+          type: 'value',
+          min: 0,
+          max: 1,
+          ...axisCategory(),
+          axisLabel: { color: '#8192a9', fontSize: 9, formatter: (value) => value.toFixed(1) }
+        },
+        yAxis: {
+          type: 'category',
+          data: names,
+          ...axisCategory(),
+          axisLabel: { color: '#9aacbf', fontSize: 10 }
+        },
+        series: [{
+          type: 'bar',
+          data: values,
+          barWidth: 14,
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+              { offset: 0, color: 'rgba(94,234,212,.32)' },
+              { offset: 1, color: '#5eead4' }
+            ]),
+            borderRadius: [0, 4, 4, 0]
+          },
+          label: { show: true, position: 'right', color: '#b9c9dd', fontSize: 10, formatter: (params) => Number(params.value).toFixed(2) }
+        }]
+      }, true);
+    }
+
+    function bindEvents() {
+      $('modeCsv').addEventListener('click', () => setMode('csv'));
+      $('modePcap').addEventListener('click', () => setMode('pcap'));
+
+      const dropzone = $('dropzone');
+      dropzone.addEventListener('click', () => $('fileInput').click());
+      dropzone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          $('fileInput').click();
+        }
+      });
+      dropzone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        dropzone.classList.remove('dragover');
+        const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+        if (file) selectFile(file);
+      });
+      $('fileInput').addEventListener('change', (event) => {
+        if (event.target.files && event.target.files[0]) selectFile(event.target.files[0]);
+        event.target.value = '';
+      });
+      $('removeFile').addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.file = null;
+        renderFileInfo();
+      });
+      $('pickLabels').addEventListener('click', () => $('labelInput').click());
+      $('labelInput').addEventListener('change', (event) => {
+        if (event.target.files && event.target.files[0]) selectLabels(event.target.files[0]);
+        event.target.value = '';
+      });
+      $('removeLabel').addEventListener('click', () => {
+        state.labels = null;
+        renderLabelInfo();
+      });
+
+      $('strategy').addEventListener('change', (event) => {
+        state.strategy = event.target.value;
+      });
+      $('contamination').addEventListener('input', (event) => updateContamination(event.target.value));
+      $('contaminationNumber').addEventListener('input', (event) => updateContamination(event.target.value));
+      $('contaminationNumber').addEventListener('blur', (event) => updateContamination(event.target.value));
+
+      $('btnAnalyze').addEventListener('click', () => runAnalysis(false, null));
+      $('btnDemoCsv').addEventListener('click', () => runAnalysis(true, 'csv'));
+      $('btnDemoPcap').addEventListener('click', () => runAnalysis(true, 'pcap'));
+      $('btnReset').addEventListener('click', resetApp);
+      $('exportCsv').addEventListener('click', () => exportResult('csv'));
+      $('exportHtml').addEventListener('click', () => exportResult('html'));
+
+      $('tableSearch').addEventListener('input', (event) => {
+        state.tableQuery = event.target.value;
+        state.tablePage = 1;
+        renderTable();
+      });
+      $('riskFilter').addEventListener('change', (event) => {
+        state.tableRisk = event.target.value;
+        state.tablePage = 1;
+        renderTable();
+      });
+      $('prevPage').addEventListener('click', () => {
+        if (state.tablePage > 1) {
+          state.tablePage -= 1;
+          renderTable();
+        }
+      });
+      $('nextPage').addEventListener('click', () => {
+        state.tablePage += 1;
+        renderTable();
+      });
+      $('tableBody').addEventListener('click', (event) => {
+        const row = event.target.closest('tr[data-id]');
+        if (row) selectFlow(row.getAttribute('data-id'));
+      });
+      window.addEventListener('resize', () => {
+        Object.values(state.charts).forEach((chart) => {
+          if (chart && !chart.isDisposed()) chart.resize();
+        });
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      setMode('csv');
+      updateContamination(DEFAULT_CONTAMINATION);
+      renderFileInfo();
+      renderLabelInfo();
+    });
+  </script>
+</body>
+</html>

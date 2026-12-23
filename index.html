@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>加密流量无监督异常检测与可视化分析平台</title>
+  <meta name="description" content="面向加密流量的无监督异常检测与可视化分析平台：Flask、Isolation Forest、LOF、PCA、ECharts，本地离线运行。">
+  <meta property="og:title" content="加密流量无监督异常检测与可视化分析平台">
+  <meta property="og:description" content="不依赖 TLS 解密，用统计特征与多模型交叉判断加密流量中的异常行为。">
+  <meta property="og:type" content="website">
+  <style>
+    :root {
+      --bg: #06101d;
+      --bg-2: #081725;
+      --panel: rgba(11, 28, 45, .82);
+      --panel-strong: #0c2034;
+      --line: rgba(125, 170, 200, .18);
+      --line-strong: rgba(85, 205, 235, .42);
+      --text: #e8f2fb;
+      --muted: #8da9c0;
+      --soft: #b9cfe2;
+      --cyan: #4ed9f2;
+      --cyan-2: #76e7fb;
+      --violet: #9a8cff;
+      --red: #ff6b7e;
+      --amber: #ffb45f;
+      --green: #57e2b4;
+      --shadow: 0 24px 70px rgba(0, 0, 0, .35);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: auto; }
+
+    body {
+      margin: 0;
+      color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      background:
+        radial-gradient(900px 520px at 78% -8%, rgba(45, 132, 180, .22), transparent 60%),
+        radial-gradient(800px 500px at 10% 20%, rgba(110, 83, 190, .16), transparent 60%),
+        linear-gradient(180deg, #06101d 0%, #071421 50%, #050d17 100%);
+      line-height: 1.75;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .35;
+      background-image:
+        linear-gradient(rgba(110, 170, 210, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(110, 170, 210, .055) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: linear-gradient(180deg, black, transparent 78%);
+    }
+
+    a { color: inherit; text-decoration: none; }
+    img, video { max-width: 100%; display: block; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+
+    .shell {
+      width: min(1180px, calc(100% - 40px));
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(120, 170, 205, .14);
+      background: rgba(5, 14, 25, .76);
+      backdrop-filter: blur(16px);
+    }
+
+    .topbar .shell {
+      min-height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(78, 217, 242, .5);
+      border-radius: 9px;
+      color: var(--cyan);
+      font-size: 10px;
+      letter-spacing: .08em;
+      background: rgba(78, 217, 242, .08);
+      box-shadow: inset 0 0 18px rgba(78, 217, 242, .1);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .nav a {
+      padding: 8px 11px;
+      border-radius: 8px;
+      transition: background .2s ease, color .2s ease;
+    }
+
+    .nav a:hover {
+      color: var(--text);
+      background: rgba(78, 217, 242, .08);
+    }
+
+    .nav .nav-cta {
+      margin-left: 8px;
+      color: #061422;
+      background: linear-gradient(135deg, var(--cyan), var(--cyan-2));
+      font-weight: 700;
+    }
+
+    .nav .nav-cta:hover { color: #061422; background: linear-gradient(135deg, #74e7fb, #9af1ff); }
+
+    .hero {
+      padding: 80px 0 40px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--cyan);
+      font-size: 12px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 34px;
+      height: 1px;
+      background: var(--cyan);
+      opacity: .65;
+    }
+
+    h1 {
+      margin: 18px 0 14px;
+      max-width: 850px;
+      font-size: clamp(40px, 6vw, 78px);
+      line-height: 1.08;
+      letter-spacing: -.045em;
+    }
+
+    h1 .accent {
+      background: linear-gradient(90deg, #66e1f8 0%, #a897ff 70%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .lead {
+      max-width: 760px;
+      margin: 0;
+      color: var(--soft);
+      font-size: 17px;
+      line-height: 1.85;
+    }
+
+    .lead strong { color: var(--text); font-weight: 650; }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 650;
+      background: rgba(11, 28, 45, .72);
+      transition: transform .2s ease, border-color .2s ease, background .2s ease;
+    }
+
+    .btn:hover { transform: translateY(-2px); border-color: var(--line-strong); background: rgba(15, 37, 58, .9); }
+
+    .btn-primary {
+      border-color: transparent;
+      color: #04111c;
+      background: linear-gradient(135deg, var(--cyan), var(--cyan-2));
+      box-shadow: 0 12px 32px rgba(52, 190, 220, .2);
+    }
+
+    .btn-primary:hover { background: linear-gradient(135deg, #7be8fb, #a4f4ff); }
+
+    .hero-facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 26px;
+    }
+
+    .pill {
+      padding: 7px 12px;
+      border: 1px solid rgba(131, 180, 210, .2);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(7, 20, 34, .52);
+      font-size: 12px;
+    }
+
+    .pill b { color: var(--cyan); font-weight: 650; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin: 46px 0 0;
+    }
+
+    .stat {
+      padding: 18px 18px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(13, 32, 52, .9), rgba(8, 22, 37, .78));
+    }
+
+    .stat .num {
+      color: var(--cyan);
+      font-size: 25px;
+      font-weight: 750;
+      letter-spacing: -.02em;
+      line-height: 1.2;
+    }
+
+    .stat .label {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    section { padding: 56px 0; }
+
+    .section-head {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .section-kicker {
+      color: var(--cyan);
+      font-size: 11px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      font-weight: 750;
+    }
+
+    h2 {
+      margin: 7px 0 0;
+      font-size: clamp(26px, 3.2vw, 38px);
+      line-height: 1.2;
+      letter-spacing: -.025em;
+    }
+
+    .section-note {
+      max-width: 430px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .video-panel { padding: 14px; }
+
+    .video-panel video {
+      width: 100%;
+      border-radius: 11px;
+      background: #000;
+      aspect-ratio: 16 / 9;
+    }
+
+    .video-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 4px 2px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .video-meta a { color: var(--cyan); }
+    .video-meta a:hover { text-decoration: underline; }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .feature {
+      position: relative;
+      min-height: 208px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: linear-gradient(150deg, rgba(12, 32, 52, .86), rgba(7, 20, 34, .68));
+      overflow: hidden;
+      transition: transform .25s ease, border-color .25s ease;
+    }
+
+    .feature:hover { transform: translateY(-4px); border-color: var(--line-strong); }
+
+    .feature::after {
+      content: "";
+      position: absolute;
+      width: 130px;
+      height: 130px;
+      right: -55px;
+      top: -60px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(78, 217, 242, .15), transparent 68%);
+      pointer-events: none;
+    }
+
+    .feature .index {
+      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .12em;
+    }
+
+    .feature h3 {
+      margin: 14px 0 8px;
+      font-size: 18px;
+      line-height: 1.35;
+    }
+
+    .feature p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .shot {
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: rgba(8, 22, 37, .8);
+      overflow: hidden;
+      transition: transform .25s ease, border-color .25s ease;
+    }
+
+    .shot:hover { transform: translateY(-3px); border-color: var(--line-strong); }
+    .shot img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+    .shot .cap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .shot .cap b { color: var(--soft); font-weight: 600; }
+    .shot .cap span { color: var(--cyan); font-size: 11px; white-space: nowrap; }
+
+    .diagrams {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .diagram {
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: rgba(8, 22, 37, .8);
+      overflow: hidden;
+    }
+
+    .diagram img { width: 100%; }
+    .diagram .cap { padding: 12px 15px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+
+    .run-grid {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 14px;
+    }
+
+    .code-card, .info-card {
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: rgba(8, 22, 37, .86);
+      padding: 20px;
+    }
+
+    pre {
+      margin: 14px 0 0;
+      padding: 16px;
+      border: 1px solid rgba(112, 165, 198, .14);
+      border-radius: 11px;
+      overflow-x: auto;
+      color: #c7e6f7;
+      background: #04111f;
+      font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .code-card h3, .info-card h3 {
+      margin: 0 0 9px;
+      font-size: 17px;
+    }
+
+    .code-card p, .info-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .checklist {
+      display: grid;
+      gap: 10px;
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      color: var(--soft);
+      font-size: 13px;
+    }
+
+    .checklist li { display: flex; gap: 9px; }
+    .checklist li::before { content: "✓"; color: var(--green); font-weight: 800; }
+
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .footer {
+      padding: 36px 0 46px;
+      border-top: 1px solid rgba(120, 170, 205, .14);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .footer .shell {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .footer a { color: var(--cyan); }
+    .footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 900px) {
+      .nav a:not(.nav-cta) { display: none; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .feature-grid { grid-template-columns: 1fr 1fr; }
+      .run-grid, .diagrams { grid-template-columns: 1fr; }
+      .section-head { display: block; }
+      .section-note { margin-top: 10px; }
+    }
+
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 26px, 1180px); }
+      .hero { padding-top: 54px; }
+      .feature-grid, .gallery { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .nav .nav-cta { padding: 8px 12px; }
+      .actions .btn { flex: 1 1 auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell">
+      <a class="brand" href="#top">
+        <span class="brand-mark">TLS</span>
+        <span>TLS Traffic Anomaly Lab</span>
+      </a>
+      <nav class="nav" aria-label="页面导航">
+        <a href="#demo">演示视频</a>
+        <a href="#features">核心功能</a>
+        <a href="#screens">界面展示</a>
+        <a href="#run">本地运行</a>
+        <a class="nav-cta" href="https://github.com/zs-2004/tls-traffic-anomaly-lab" target="_blank" rel="noreferrer">GitHub 源码</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="shell">
+        <div class="eyebrow">Network Security · Course Project · 2026</div>
+        <h1>看见加密流量里的<br><span class="accent">异常行为</span></h1>
+        <p class="lead">
+          不依赖 TLS 解密，只使用<strong>连接级统计特征、TLS 握手元数据与透明规则</strong>，
+          通过 Isolation Forest、LOF 和 PCA 重构误差交叉判断，输出可解释的 Top-K 可疑流量。
+          全部计算在本地完成。
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#demo">观看演示视频</a>
+          <a class="btn" href="https://github.com/zs-2004/tls-traffic-anomaly-lab" target="_blank" rel="noreferrer">查看 GitHub 仓库</a>
+        </div>
+        <div class="hero-facts" aria-label="项目特性">
+          <span class="pill"><b>CSV / PCAP</b> 双通道</span>
+          <span class="pill"><b>3</b> 个无监督模型</span>
+          <span class="pill"><b>12</b> 维流量特征</span>
+          <span class="pill"><b>离线</b> 本地运行</span>
+          <span class="pill"><b>19</b> 项自动化测试</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="num">600</div><div class="label">演示流量</div></div>
+          <div class="stat"><div class="num">90</div><div class="label">合成异常标签</div></div>
+          <div class="stat"><div class="num">0.747</div><div class="label">集成 F1</div></div>
+          <div class="stat"><div class="num">0.972</div><div class="label">排序 AUC</div></div>
+          <div class="stat"><div class="num">0.982</div><div class="label">Novelty AUC</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo">
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">01 / DEMO</div>
+            <h2>四分钟演示视频</h2>
+          </div>
+          <p class="section-note">从首页与五步流程，到 CSV 检测、图表联动、标签评估、PCAP 演示、上传与导出。</p>
+        </div>
+        <div class="panel video-panel">
+          <video controls playsinline preload="metadata">
+            <source src="加密流量异常检测平台_演示视频.mp4" type="video/mp4">
+            你的浏览器不支持 HTML5 视频，请直接下载演示视频文件。
+          </video>
+          <div class="video-meta">
+            <span>4 分 30 秒 · 1920×1080 · 中文旁白 + 烧录字幕</span>
+            <span>
+              <a href="加密流量异常检测平台_演示视频.mp4" download>下载 MP4</a>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">02 / CAPABILITIES</div>
+            <h2>核心功能</h2>
+          </div>
+          <p class="section-note">检测、解释、评估与导出形成闭环，标签只用于事后评估，不参与无监督排序。</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <div class="index">01 / INPUT</div>
+            <h3>CSV 与 PCAP 双通道</h3>
+            <p>纯 Python 解析经典 pcap，支持 Ethernet / VLAN / Linux SLL / raw IP、IPv4/TCP 流重组，以及 TLS ClientHello 中的 SNI 与 JA3。</p>
+          </article>
+          <article class="feature">
+            <div class="index">02 / MODELS</div>
+            <h3>多模型无监督检测</h3>
+            <p>Isolation Forest 看全局稀疏性，LOF 看局部密度，PCA 看低维重构误差，规则则提供可解释的旁路证据。</p>
+          </article>
+          <article class="feature">
+            <div class="index">03 / EXPLAIN</div>
+            <h3>可解释的异常排序</h3>
+            <p>每一路分数先转为 0—1 百分位，再按权重集成为统一分数，并用污染率决定 Top-K 告警数量，避免把排名误读为概率。</p>
+          </article>
+          <article class="feature">
+            <div class="index">04 / VISUAL</div>
+            <h3>联动可视化</h3>
+            <p>风险环形图、PCA 散点、时间趋势、分数直方图、规则命中、模型一致性、单流雷达图与 IAT 序列，点击即可联动查看。</p>
+          </article>
+          <article class="feature">
+            <div class="index">05 / EVALUATION</div>
+            <h3>标签评估</h3>
+            <p>可选上传标签，计算 Precision / Recall / F1 / AUC / AP、混淆矩阵、策略对比、异常子类型召回、污染率敏感性和 Novelty AUC。</p>
+          </article>
+          <article class="feature">
+            <div class="index">06 / EXPORT</div>
+            <h3>安全与导出</h3>
+            <p>CSP 与安全响应头、上传大小与行数限制、CSV 公式注入转义；支持 UTF-8 BOM 结果 CSV 和独立 HTML 报告导出。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="screens">
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">03 / INTERFACE</div>
+            <h2>界面展示</h2>
+          </div>
+          <p class="section-note">以下均为本地运行后的真实截图，点击图片可查看原图。</p>
+        </div>
+        <div class="gallery">
+          <a class="shot" href="report_assets/fig01_home.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig01_home.png" alt="项目首页" loading="lazy">
+            <div class="cap"><b>首页与五步分析流程</b><span>查看原图 ↗</span></div>
+          </a>
+          <a class="shot" href="report_assets/fig02_input.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig02_input.png" alt="数据输入与策略配置" loading="lazy">
+            <div class="cap"><b>CSV / PCAP 输入与策略配置</b><span>查看原图 ↗</span></div>
+          </a>
+          <a class="shot" href="report_assets/fig04_charts.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig04_charts.png" alt="风险分布与 PCA 图表" loading="lazy">
+            <div class="cap"><b>风险分布、PCA 投影与统计图</b><span>查看原图 ↗</span></div>
+          </a>
+          <a class="shot" href="report_assets/fig05_explorer.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig05_explorer.png" alt="流级表格与单流画像" loading="lazy">
+            <div class="cap"><b>流级结果与单流行为画像</b><span>查看原图 ↗</span></div>
+          </a>
+          <a class="shot" href="report_assets/fig08_eval_full.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig08_eval_full.png" alt="标签评估与策略对比" loading="lazy">
+            <div class="cap"><b>标签评估与多策略对比</b><span>查看原图 ↗</span></div>
+          </a>
+          <a class="shot" href="report_assets/fig15_export_report.png" target="_blank" rel="noreferrer">
+            <img src="report_assets/fig15_export_report.png" alt="导出的 HTML 报告" loading="lazy">
+            <div class="cap"><b>独立 HTML 报告导出</b><span>查看原图 ↗</span></div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">04 / ARCHITECTURE</div>
+            <h2>系统架构与检测流水线</h2>
+          </div>
+          <p class="section-note">浏览器、Flask API、分析引擎和本地数据四层；检测与标签评估严格分离。</p>
+        </div>
+        <div class="diagrams">
+          <div class="diagram">
+            <img src="report_assets/fig17_architecture.png" alt="系统总体架构" loading="lazy">
+            <div class="cap">系统总体架构：浏览器层 / Flask API 层 / 分析引擎 / 数据与工件</div>
+          </div>
+          <div class="diagram">
+            <img src="report_assets/fig18_pipeline.png" alt="检测与评估流水线" loading="lazy">
+            <div class="cap">检测与评估流水线：12 维特征 → 四路模型 → 百分位集成 → Top-K → 可视化与报告</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="run">
+      <div class="shell">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">05 / RUN LOCALLY</div>
+            <h2>本地运行</h2>
+          </div>
+          <p class="section-note">需要 Python 3.12 环境。首次启动缺少演示数据时会自动生成，也可以提前运行生成脚本。</p>
+        </div>
+        <div class="run-grid">
+          <div class="code-card">
+            <h3>启动项目</h3>
+            <p>在项目根目录执行：</p>
+            <pre><code>python -m pip install -r requirements.txt
+python generate_demo_data.py
+python app.py
+
+# 浏览器访问
+http://127.0.0.1:5000
+
+# 运行 19 项自动化测试
+python -m unittest tests.test_project -v</code></pre>
+          </div>
+          <div class="info-card">
+            <h3>这个页面是什么</h3>
+            <p>这是一个公开的项目展示页，集中呈现演示视频、截图与技术说明。交互式检测器是 Flask 应用，需要运行 Python 服务；GitHub Pages 只能托管静态页面，不能在浏览器里直接运行 Flask 后端。</p>
+            <ul class="checklist">
+              <li>所有截图与视频均来自本地真实运行</li>
+              <li>演示数据为确定性合成数据，不含真实用户流量</li>
+              <li>源码、测试与视频均公开在 GitHub 仓库</li>
+            </ul>
+            <div class="links">
+              <a class="btn btn-primary" href="https://github.com/zs-2004/tls-traffic-anomaly-lab" target="_blank" rel="noreferrer">打开 GitHub 仓库</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell">
+      <span>TLS Traffic Anomaly Lab · 网络安全技术课程设计 · 2026</span>
+      <span>
+        <a href="https://github.com/zs-2004/tls-traffic-anomaly-lab" target="_blank" rel="noreferrer">GitHub</a>
+        &nbsp;·&nbsp;
+        <a href="加密流量异常检测平台_演示视频.mp4">演示视频</a>
+      </span>
+    </div>
+  </footer>
+</body>
+</html>
